@@ -1,3 +1,5 @@
+from unittest.mock import patch
+
 import pymupdf
 import pytest
 from fastapi.testclient import TestClient
@@ -6,10 +8,50 @@ from reportlab.lib.units import mm
 
 from dotbook.api import create_app
 from dotbook.document import build_pdf
-from dotbook.imaging import encode
-from dotbook.layout import sheet
-from dotbook.models import Book, Edit, Page, Print, new_id
+from dotbook.imaging import convert, encode
+from dotbook.layout import grid, sheet
+from dotbook.models import Book, Edit, Marker, Page, Print, new_id
 from dotbook.proof import COLORS, MOTIF, build_proof
+
+
+def test_vector_forms_preserve_cells_and_share_conversions_with_covers_and_key():
+    photo = new_id()
+    photos = {photo: encode(Image.linear_gradient("L").convert("RGB"))}
+    pages = [
+        Page(photo=photo, name=shape, edit=Edit(shape=shape, columns=30), legend=False)
+        for shape in ("circle", "square", "hexagon", "staggered")
+    ]
+    book = Book(
+        pages=pages,
+        markers=[Marker(code="01", hex="#000000"), Marker(code="02", hex="#FFFFFF")],
+        print=Print(answers=4, sides="double", bleed=0.125, outline=0.8, opacity=0.37),
+    )
+    with patch("dotbook.document.convert", wraps=convert) as render:
+        raw = build_pdf(book, photos, combined=True)
+    assert [call.args[0].id for call in render.call_args_list] == [p.id for p in pages]
+    assert b"/ASCII85Decode" not in raw
+    assert build_pdf(book, photos, combined=True) == raw
+    with pymupdf.open(stream=raw, filetype="pdf") as pdf:
+        key = pdf[6]
+        colors = iter(d["fill"] for d in key.get_drawings())
+        for i, page in enumerate(pages):
+            puzzle = pdf[2 + i]
+            g = grid(page, book.print, 2)
+            assert not puzzle.get_images()
+            assert len(puzzle.get_xobjects()) == 2
+            dots = puzzle.get_drawings()
+            words = puzzle.get_text("words")[3:]
+            assert len(dots) == len(words) == g.rows * g.cols
+            for dot, word in zip(dots, words, strict=True):
+                assert dot["width"] == pytest.approx(book.print.outline)
+                assert dot["rect"].contains(
+                    pymupdf.Point((word[0] + word[2]) / 2, (word[1] + word[3]) / 2)
+                )
+                assert next(colors) == (float(int(word[4]) - 1),) * 3
+        assert next(colors, None) is None
+        key_forms = {f[0] for f in key.get_xobjects()}
+        for cover in (pdf[0], pdf[-1]):
+            assert {f[0] for f in cover.get_xobjects()} <= key_forms
 
 
 def test_print_proof(tmp_path):

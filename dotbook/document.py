@@ -7,16 +7,19 @@ from textwrap import wrap
 from unicodedata import bidirectional, normalize
 
 from PIL import Image, ImageOps
+from reportlab import rl_config
 from reportlab.lib.colors import HexColor
 from reportlab.lib.utils import ImageReader
 from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfbase.ttfonts import TTFont
 from reportlab.pdfgen.canvas import Canvas
 
-from .imaging import Mosaic, convert, palette
+from .imaging import Cells, convert, palette
 from .layout import Sheet, sheet
 from .models import Book, Marker, Page
 
+# ReportLab creates this setting dynamically. Binary downloads need no ASCII85 wrapper.
+rl_config.useA85 = 0  # ty: ignore[missing-attribute]
 fonts = Path(__file__).parent / "fonts"
 for name, filename in [("StudioSans", "DejaVuSans.ttf"), ("Bold", "DejaVuSans-Bold.ttf")]:
     pdfmetrics.registerFont(TTFont(name, str(fonts / filename)))
@@ -76,26 +79,62 @@ def cell(c: Canvas, shape: str, x: float, y: float, r: float, fill: bool):
         c.circle(x, y, r, stroke=stroke, fill=int(fill))
 
 
+def draw_cells(
+    c: Canvas,
+    page: Page,
+    mosaic: Cells,
+    markers: list[Marker],
+    page_height: float,
+    *,
+    filled: bool,
+):
+    g = mosaic.grid
+    radius = g.diameter / 2
+    pad = radius + 2
+    forms = []
+    for i, marker in enumerate(markers):
+        # The marker table and ink settings are constant within this PDF.
+        name = f"cell-{int(filled)}-{page.edit.shape}-{g.diameter}-{g.font}-{i}"
+        forms.append(name)
+        if c.hasForm(name):
+            continue
+        c.beginForm(name, -pad, -pad, pad, pad)
+        # ReportLab includes the top-down page transform inside every form as well.
+        c.transform(1, 0, 0, -1, 0, page_height)
+        if filled:
+            c.setFillColor(HexColor(marker.hex))
+        cell(c, page.edit.shape, 0, 0, radius, filled)
+        if not filled:
+            c.setFont("StudioSans", g.font)
+            c.drawCentredString(0, g.font * 0.36, f"{i + 1:02}")
+        c.endForm()
+
+    for row, indices in enumerate(mosaic.indices):
+        for col, index in enumerate(indices):
+            x, y = g.center(col, row)
+            # Isolate each translation to prevent rounding drift across the row.
+            c.addLiteral(f"q 1 0 0 1 {x:.6f} {y:.6f} cm")
+            c.doForm(forms[index])
+            c.addLiteral("Q")
+
+
 def artwork(
     c: Canvas,
     page: Page,
-    mosaic: Mosaic,
+    mosaic: Cells,
     markers: list[Marker],
     x: float,
     y: float,
     w: float,
     h: float,
+    page_height: float,
 ):
     g = mosaic.grid
     scale = min(w / g.width, h / g.height)
-    colors = [HexColor(m.hex) for m in markers]
     c.saveState()
     c.translate(x + (w - scale * g.width) / 2, y + (h - scale * g.height) / 2)
     c.scale(scale, scale)
-    for row, indices in enumerate(mosaic.indices):
-        for col, index in enumerate(indices):
-            c.setFillColor(colors[index])
-            cell(c, page.edit.shape, *g.center(col, row), g.diameter / 2, True)
+    draw_cells(c, page, mosaic, markers, page_height, filled=True)
     c.restoreState()
 
 
@@ -104,9 +143,10 @@ def puzzle(
     area: Sheet,
     page: Page,
     number: int,
-    mosaic: Mosaic,
+    mosaic: Cells,
     markers: list[Marker],
     book: Book,
+    page_height: float,
 ):
     g = mosaic.grid
     if g.font < 4:
@@ -118,14 +158,10 @@ def puzzle(
     c.setLineJoin(1)
     c.setStrokeGray(0.62)
     c.setFillGray(1 - book.print.opacity)
-    c.setFont("StudioSans", g.font)
-    for row, indices in enumerate(mosaic.indices):
-        for col, index in enumerate(indices):
-            x, y = g.center(col, row)
-            x += area.left + (area.w - g.width) / 2
-            y += area.top + 26
-            cell(c, page.edit.shape, x, y, g.diameter / 2, False)
-            c.drawCentredString(x, y + g.font * 0.36, f"{int(index) + 1:02}")
+    c.saveState()
+    c.translate(area.left + (area.w - g.width) / 2, area.top + 26)
+    draw_cells(c, page, mosaic, markers, page_height, filled=False)
+    c.restoreState()
     if page.legend:
         c.setLineWidth(0.4)
         for i, m in enumerate(markers):
@@ -189,8 +225,14 @@ def build_pdf(
         if style.sides == "blanks" or (combined and style.sides == "single"):
             c.showPage()
 
-    def render(page: Page) -> Mosaic:
-        return convert(page, book, markers, photos[page.photo])
+    rendered: dict[str, Cells] = {}
+
+    def render(page: Page) -> Cells:
+        if page.id not in rendered:
+            mosaic = convert(page, book, markers, photos[page.photo])
+            # Keep only the cells for keys and covers, never the processed photo.
+            rendered[page.id] = Cells(mosaic.grid, mosaic.indices)
+        return rendered[page.id]
 
     def cover(back: bool):
         page = book.pages[-1] if back else book.pages[0]
@@ -214,7 +256,9 @@ def build_pdf(
                 raise ValueError("Cover photograph is missing.")
             photo_cover(c, originals[photo], area, y)
         else:
-            artwork(c, page, render(page), markers, area.left, y, area.w, area.bottom - y)
+            artwork(
+                c, page, render(page), markers, area.left, y, area.w, area.bottom - y, size[1]
+            )
         c.showPage()
 
     if covers:
@@ -259,7 +303,7 @@ def build_pdf(
                     text(c, area.left + 20, y, label, 8)
                 finish()
         for number, page in enumerate(book.pages, 1):
-            puzzle(c, begin(), page, number, render(page), markers, book)
+            puzzle(c, begin(), page, number, render(page), markers, book, size[1])
             finish()
         if style.answers:
             side = int(style.answers**0.5)
@@ -269,7 +313,9 @@ def build_pdf(
                 for i, page in enumerate(book.pages[start : start + style.answers]):
                     x, y = area.left + (i % side) * w, area.top + (i // side) * h
                     text(c, x, y + 10, f"Key {start + i + 1:02}", min(9, w / 6), True)
-                    artwork(c, page, render(page), markers, x + 2, y + 15, w - 4, h - 18)
+                    artwork(
+                        c, page, render(page), markers, x + 2, y + 15, w - 4, h - 18, size[1]
+                    )
                 finish()
         if combined:
             if c.getPageNumber() % 2 == 0:

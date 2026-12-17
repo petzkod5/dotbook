@@ -187,12 +187,20 @@ def palette(book: Book, photos: dict[str, bytes]) -> list[Marker]:
         samples.append(
             sample(photos[p.photo], p.edit.model_dump_json(), round(g.width / g.height, 5))
         )
+    return [
+        Marker(code=f"{i:02d}", hex="#" + color)
+        for i, color in enumerate(_auto_colors(book.colors, tuple(samples)), 1)
+    ]
+
+
+# Key on actual ordered samples, including duplicates. Four 100-page keys hold at most
+# 4.7 MiB of RGB data, shared with the page sample cache.
+@lru_cache(maxsize=4)
+def _auto_colors(count: int, samples: tuple[bytes, ...]) -> tuple[str, ...]:
     strip = Image.frombytes("RGB", (64, len(samples) * 64), b"".join(samples))
     # Over-sample before reducing. Plain median cut often spends several pens
     # on near-identical background tones and loses small accents such as eyes.
-    quantized = strip.quantize(
-        colors=min(256, book.colors * 8), method=Image.Quantize.MEDIANCUT
-    )
+    quantized = strip.quantize(colors=min(256, count * 8), method=Image.Quantize.MEDIANCUT)
     raw = quantized.getpalette()
     assert raw is not None
     ids, weights = np.unique(np.asarray(quantized), return_counts=True)
@@ -201,7 +209,7 @@ def palette(book: Book, photos: dict[str, bytes]) -> list[Marker]:
     distances = deltaE_ciede2000(colors[:, None, :], colors[None, :, :])
     chosen = [int(weights.argmax())]
     nearest = distances[chosen[0]].copy()
-    while len(chosen) < book.colors and nearest.max() > 0:
+    while len(chosen) < count and nearest.max() > 0:
         selected = int((nearest * weights**0.17).argmax())
         chosen.append(selected)
         nearest = np.minimum(nearest, distances[selected])
@@ -212,10 +220,7 @@ def palette(book: Book, photos: dict[str, bytes]) -> list[Marker]:
         center = np.average(candidates[members], axis=0, weights=weights[members])
         used.append(np.rint(center).astype(np.uint8).tobytes().hex().upper())
     used = list(dict.fromkeys(used))
-    return [
-        Marker(code=f"{n:02d}", hex="#" + color)
-        for n, color in enumerate(used[::2] + used[1::2][::-1], 1)
-    ]
+    return tuple(used[::2] + used[1::2][::-1])
 
 
 def match(pixels: np.ndarray, markers: list[Marker]) -> np.ndarray:
@@ -229,9 +234,13 @@ def match(pixels: np.ndarray, markers: list[Marker]) -> np.ndarray:
 
 
 @dataclass
-class Mosaic:
+class Cells:
     grid: Grid
     indices: np.ndarray
+
+
+@dataclass
+class Mosaic(Cells):
     processed: Image.Image
 
 
