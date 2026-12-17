@@ -87,6 +87,12 @@ kubectl --context "$LAB_CONTEXT" -n dotbook exec -i restore -- python -m dotbook
 
 Install the prior image pointing at that claim with `--set-string storage.existingClaim=CLAIM_NAME` on a separate private hostname. Keep writers off the recovery volume until the integrity checks finish. Verify protected routes, page order, edits, previews, archive contents and PDF equality. Switch traffic only after verification. The portable recovery path is **Import book file** in a clean instance. It assigns a new book ID and reconstructs the working images.
 
+## Release checks
+
+Run `./deploy/check-chart.sh` with the development dependencies and Helm installed. Set `KUBECONFORM=1` to check the Kubernetes, Gateway and Traefik schemas. The script tests the packaged archive. It does not need cluster access.
+
+The Linux CI job also builds `dotbook:test` and runs `./deploy/test-upgrade.sh` against a disposable kind cluster. It uses a temporary kubeconfig, the original 0.1.0 chart from Git history and the same current application image on both sides. It requires Docker, Helm 3.22.2, kind 0.33.0, kubectl, Git, Python, curl and sha256sum. It checks delayed PVC binding, a sample project's PDF, a manual snapshot job, rollback and PVC retention. Only the Traefik resource definitions are installed there. HTTPS and NetworkPolicy enforcement need an ingress controller and enforcing CNI as described above.
+
 ## Acceptance evidence
 
 The [isolated Kubernetes run](https://github.com/petzkod5/dotbook/commit/8f4dc211628c8b333a9ca65fc612d33c421c693a) used one disposable k3s v1.31.8+k3s1 node, Traefik 2.11.24, Helm 3.17.3, a private CA, a loopback HTTPS forward and a 1 GiB test claim. No personal or production cluster was used.
