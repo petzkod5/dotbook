@@ -1,7 +1,7 @@
 import { useEffect, useState, useRef } from "react";
 import { api, type Book, type Project, type Preview } from "./model";
 
-export function useBook(initial: Project) {
+export function useBook(initial: Project, adjusted: boolean) {
   const [book, setBook] = useState(initial.book);
   const [selected, select] = useState(initial.book.pages[0]?.id);
   const [saved, setSaved] = useState(initial);
@@ -70,12 +70,20 @@ export function useBook(initial: Project) {
     return () => window.removeEventListener("beforeunload", warn);
   }, [dirty, saving]);
   const pageId = page?.id;
+  const result = preview?.page === pageId ? preview?.data : undefined;
+  const ready =
+    preview?.page === pageId &&
+    preview?.revision === saved.revision &&
+    (!adjusted || !!result?.processed);
   useEffect(() => {
-    if (!pageId || dirty || saving || error) return;
+    if (!pageId || dirty || saving || error || ready) return;
     const controller = new AbortController();
-    api<Preview>(path + "/preview/" + pageId + "?revision=" + saved.revision, {
-      signal: controller.signal,
-    })
+    api<Preview>(
+      `${path}/preview/${pageId}?revision=${saved.revision}&processed=${adjusted}`,
+      {
+        signal: controller.signal,
+      },
+    )
       .then((data) => {
         if (!controller.signal.aborted)
           setPreview({ data, page: pageId, revision: saved.revision });
@@ -84,8 +92,7 @@ export function useBook(initial: Project) {
         if (!controller.signal.aborted) fail(e.message);
       });
     return () => controller.abort();
-  }, [pageId, saved.revision, path, dirty, saving, error]);
-  const result = preview?.page === pageId ? preview?.data : undefined;
+  }, [pageId, saved.revision, path, dirty, saving, error, ready, adjusted]);
   return {
     book,
     change,
@@ -99,8 +106,7 @@ export function useBook(initial: Project) {
     redo: future.length ? redo : undefined,
     busy: dirty || saving,
     result,
-    updating:
-      dirty || saving || !result || preview?.revision !== saved.revision,
+    updating: dirty || saving || !ready,
     path,
   };
 }

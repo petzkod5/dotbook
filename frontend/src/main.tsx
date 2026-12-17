@@ -40,7 +40,7 @@ import {
 import { useBook } from "./useBook";
 import { Divider, Dropdown, Item, Modal } from "./ui";
 import { Inspector } from "./Inspector";
-import { Workspace } from "./Workspace";
+import { Workspace, type Mode } from "./Workspace";
 import { Export } from "./Export";
 import { Palette } from "./Palette";
 
@@ -114,6 +114,7 @@ function Studio({
   dark: boolean;
   toggle: () => void;
 }) {
+  const [mode, view] = useState<Mode>("Mosaic");
   const {
     book,
     page,
@@ -129,7 +130,7 @@ function Studio({
     fail,
     busy,
     updating,
-  } = useBook(initial);
+  } = useBook(initial, mode === "Adjusted");
   const [projects, setProjects] = useState<Entry[]>([]);
   const [modal, open] = useState("");
   const [pending, working] = useState("");
@@ -578,6 +579,8 @@ function Studio({
         </button>
       </aside>
       <Workspace
+        mode={mode}
+        view={view}
         page={page}
         source={page ? photoUrl(initial.id, page) : ""}
         result={result}

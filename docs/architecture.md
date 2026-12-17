@@ -25,4 +25,12 @@ The CPU pipeline uses Pillow and pillow-heif for decoding, NumPy and scikit-imag
 
 For plain backgrounds, connected corner filling avoids removing similar colors inside objects. For busy images, a crop-relative box seeds local OpenCV GrabCut. The [quality evaluation](quality.md) records face detection limitations and compares the printed grids and reveals.
 
+## Preview and export performance
+
+The preview endpoint accepts `processed=false` to skip PNG compression and base64 encoding. The response keeps the grid, indices, markers and any subject selection image, with `processed` set to `null`. The editor requests the PNG when Adjusted is active and can reuse it for that page and saved revision. Omitting the parameter keeps the original full response for existing clients.
+
+SQLite can read the book's thumbnail set directly from a covering index. The automatic palette cache holds up to four immutable results keyed by the requested marker count and ordered 64 × 64 RGB samples. Repeated pages contribute repeated samples. Any edit that changes those bytes triggers a fresh calculation, even when it affects a different page. Fixed palettes bypass this cache.
+
+Each PDF export keeps one grid and array of marker indices per rendered page. Puzzles, keys and mosaic covers share them. PDF forms reuse vector geometry and embedded text at the original cell centers. The streams use binary compression. The smaller files can take more time to rasterize in some viewers. Use the [benchmark](../README.md#development) to measure generation separately from display.
+
 The trust boundary is the local instance. The server can read every project. Bind to loopback or require authenticated TLS at a reverse proxy. Never put the raw app on the public Internet. Backups and portable projects contain private originals including possible location metadata.

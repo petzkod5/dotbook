@@ -136,7 +136,7 @@ def create_app(root: Path | None = None) -> FastAPI:
         )
 
     @app.get("/api/books/{key}/preview/{page_id}")
-    def preview(key: str, page_id: str, revision: int):
+    def preview(key: str, page_id: str, revision: int, processed: bool = True):
         book, working, thumbnails, _ = store.snapshot(key, revision, page_id=page_id)
         page = next(p for p in book.pages if p.id == page_id)
         markers = palette(book, thumbnails)
@@ -152,8 +152,11 @@ def create_app(root: Path | None = None) -> FastAPI:
             "markers": markers,
             "grid": result.grid,
             "indices": result.indices.tolist(),
-            "processed": "data:image/png;base64,"
-            + b64encode(encode(result.processed)).decode(),
+            "processed": (
+                "data:image/png;base64," + b64encode(encode(result.processed)).decode()
+                if processed
+                else None
+            ),
         }
 
     @app.get("/api/books/{key}/preflight")

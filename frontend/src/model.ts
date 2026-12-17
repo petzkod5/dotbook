@@ -68,7 +68,7 @@ export type Project = { id: string; revision: number; book: Book };
 export type Preview = {
   markers: Marker[];
   indices: number[][];
-  processed: string;
+  processed: string | null;
   selection: string | null;
   grid: {
     cols: number;

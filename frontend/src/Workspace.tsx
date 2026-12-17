@@ -21,7 +21,7 @@ const modes = {
   Puzzle: TextAa,
   Compare: SquareSplitHorizontal,
 };
-type Mode = keyof typeof modes;
+export type Mode = keyof typeof modes;
 function Art({
   result,
   page,
@@ -89,6 +89,8 @@ function Art({
 }
 
 type Props = {
+  mode: Mode;
+  view: (mode: Mode) => void;
   page?: Page;
   result?: Preview;
   source: string;
@@ -99,6 +101,8 @@ type Props = {
   expand: () => void;
 };
 export function Workspace({
+  mode,
+  view,
   page,
   result,
   source,
@@ -108,7 +112,6 @@ export function Workspace({
   focus,
   expand,
 }: Props) {
-  const [mode, view] = useState<Mode>("Mosaic");
   const [zoom, setZoom] = useState(1);
   const [offset, pan] = useState({ x: 0, y: 0 });
   const drag = useRef<{ x: number; y: number } | null>(null);
@@ -218,11 +221,13 @@ export function Workspace({
             {mode !== "Original" && result && (
               <div className="paper" style={paper}>
                 {mode === "Adjusted" ? (
-                  <img
-                    src={result.processed}
-                    alt="Adjusted photo"
-                    draggable={false}
-                  />
+                  result.processed && (
+                    <img
+                      src={result.processed}
+                      alt="Adjusted photo"
+                      draggable={false}
+                    />
+                  )
                 ) : (
                   <Art
                     page={page}
