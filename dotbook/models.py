@@ -31,6 +31,9 @@ class Marker(Model):
 
 
 class Edit(Model):
+    physical: bool = False
+    diameter_mm: float = Field(default=3.5, ge=2.5, le=8)
+    gap_mm: float = Field(default=0.5, ge=0.4, le=4)
     columns: int = Field(default=48, ge=16, le=100)
     size: float = Field(default=0.9, ge=0.5, le=0.96)
     shape: Literal["circle", "staggered", "square", "hexagon"] = "circle"

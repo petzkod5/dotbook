@@ -1,5 +1,8 @@
 export type Marker = { code: string; name: string; hex: string };
 export type Edit = {
+  physical: boolean;
+  diameter_mm: number;
+  gap_mm: number;
   columns: number;
   size: number;
   shape: "circle" | "staggered" | "square" | "hexagon";

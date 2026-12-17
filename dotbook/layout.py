@@ -73,13 +73,18 @@ def grid(page: Page, style: Print, count: int) -> Grid:
     keys = min(12, int(area.w // 32))
     legend = (10 + 17 * ((count + keys - 1) // keys)) if page.legend else 0
     available = area.h - 26 - legend
-    pitch = area.w / (cols + (0.5 if stagger else 0))
+    offset = 0.5 if stagger else 0
+    if edit.physical:
+        diameter = edit.diameter_mm * 72 / 25.4
+        pitch = diameter + edit.gap_mm * 72 / 25.4
+        cols = int(area.w / pitch - offset)
+    else:
+        pitch = area.w / (cols + offset)
+        diameter = min(pitch * edit.size, pitch - style.outline - 0.1)
     step = pitch * (sqrt(3) / 2 if stagger else 1)
     rows = int((available - pitch) // step) + 1
     if rows < 2:
         raise ValueError("Too little space for dots. Reduce margins or hide the legend.")
-    # A full stroke sits outside the diameter shared by neighboring cells.
-    diameter = min(pitch * edit.size, pitch - style.outline - 0.1)
     font = min(
         style.font, (diameter - style.outline) * (0.51 if edit.shape == "hexagon" else 0.58)
     )
@@ -89,7 +94,7 @@ def grid(page: Page, style: Print, count: int) -> Grid:
         pitch,
         step,
         diameter,
-        area.w,
+        (cols + offset) * pitch,
         pitch + (rows - 1) * step,
         font,
         stagger,

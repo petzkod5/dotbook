@@ -168,3 +168,42 @@ def test_front_matter_and_blanks():
                 assert all(
                     not doc[i].get_contents() or not doc[i].get_text() for i in range(1, 10, 2)
                 )
+
+
+def test_fixed_marker_fit_and_rendered_alignment():
+    book, p = project()
+    p.edit = Edit(shape="staggered", physical=True, diameter_mm=4.2, gap_mm=0.8)
+    g = grid(p, book.print, 1)
+    assert g.diameter * 25.4 / 72 == pytest.approx(4.2)
+    assert g.pitch * 25.4 / 72 == pytest.approx(5)
+    area = sheet(book.print)
+    with pymupdf.open(stream=build_pdf(book, {p.photo: solid("red")}), filetype="pdf") as doc:
+        circles = doc[0].get_drawings()
+        first = circles[0]["rect"]
+        last = circles[2 * g.cols - 1]["rect"]
+        assert first.width == pytest.approx(g.diameter, abs=0.001)
+        assert first.x0 - area.left == pytest.approx(area.right - last.x1, abs=0.001)
+        assert circles[g.cols]["rect"].x0 - first.x0 == pytest.approx(g.pitch / 2, abs=0.001)
+
+
+def test_cat_eyes_and_rendered_reveal():
+    # Chelsea, Stefan van der Walt, CC0. This fixture is bundled with scikit-image.
+    from skimage.data import chelsea
+
+    book, p = project(print=Print(answers=1))
+    working, thumb = decode(encode(Image.fromarray(chelsea())))
+    book.markers = palette(book, {p.photo: thumb})
+    mosaic = convert(p, book, book.markers, working)
+    g = mosaic.grid
+    pixels = np.asarray([m.rgb for m in book.markers])[mosaic.indices]
+    assert pixels[23:26, 9:13].mean() < pixels[12:16, 10:14].mean() - 25
+    # Sample the actual rendered answer key at every center, including the corners.
+    with pymupdf.open(stream=build_pdf(book, {p.photo: working}), filetype="pdf") as pdf:
+        page = pdf[1]
+        drawing = page.get_drawings()
+        assert len(drawing) == g.cols * g.rows
+        pix = page.get_pixmap()
+        for item, expected in zip(drawing, pixels.reshape(-1, 3), strict=True):
+            rect = item["rect"]
+            color = pix.pixel(int((rect.x0 + rect.x1) / 2), int((rect.y0 + rect.y1) / 2))
+            assert np.max(np.abs(expected - color)) <= 2

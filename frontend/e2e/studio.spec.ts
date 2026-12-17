@@ -88,3 +88,57 @@ test("upload, edit and download a numbered PDF, then reopen", async ({
   await expect(across).toHaveValue("47");
   await expect(button(page, "Offset")).toHaveAttribute("aria-pressed", "true");
 });
+
+test("keep physical markers and page order across a portable project round trip", async ({
+  page,
+}) => {
+  const origins = new Set<string>();
+  page.on("request", (r) => {
+    if (r.url().startsWith("http")) origins.add(new URL(r.url()).origin);
+  });
+  await page.request.post("/api/books?example=true");
+  await start(page);
+  await button(page, "Page 01 options").click();
+  await page.getByRole("menuitem", { name: "Duplicate" }).click();
+  await expect(button(page, "Alpine Glow copy Page 02")).toBeVisible();
+  await button(page, "Alpine Glow copy Page 02").dragTo(
+    button(page, "The Red Fox Page 03"),
+  );
+  await expect(button(page, "Alpine Glow copy Page 03")).toBeVisible();
+  await expect(button(page, "Export PDF")).toBeEnabled();
+  await button(page, "Page 03 options").click();
+  await page.getByRole("menuitem", { name: "Delete page" }).click();
+  await button(page, "Delete page").click();
+  await expect(button(page, "Desert Bloom Page 03")).toBeVisible();
+  await button(page, "Edit palette").click();
+  await page.getByLabel("Paste hex colors").fill("#231D17, #50AAEE, #FFCC11");
+  await button(page, "Load").click();
+  await page.getByLabel("Code 01").fill("B1");
+  await page.getByLabel("Name 01").fill("Measured dark");
+  await button(page, "Calibrate").click();
+  await page.getByLabel("Swatch marker").selectOption("1");
+  await page.getByLabel("Swatch image").setInputFiles(example);
+  await page.locator(".calibration canvas").click();
+  await expect(page.getByLabel("Hex 02")).not.toHaveValue("#50AAEE");
+  await button(page, "Apply fixed palette").click();
+  await page.getByLabel("Set dimensions in mm").check();
+  await page.getByRole("slider", { name: "Dot spacing" }).press("ArrowRight");
+  await expect(button(page, "Export PDF")).toBeEnabled();
+  await button(page, "Wild Escapes").click();
+  const event = page.waitForEvent("download");
+  await page.getByRole("menuitem", { name: "Save project file" }).click();
+  const archive = await event;
+  expect(archive.suggestedFilename()).toBe("Wild Escapes.dotbook");
+  await button(page, "New book").click();
+  await expect(page.getByText("Add your first photo")).toBeVisible();
+  await page.getByLabel("Import book file").setInputFiles(await archive.path());
+  await expect(button(page, "The Red Fox Page 02")).toBeVisible();
+  await button(page, "Desert Bloom Page 03").click();
+  await expect(page.getByRole("slider", { name: "Dot spacing" })).toHaveValue(
+    "0.55",
+  );
+  await button(page, "Edit palette").click();
+  await expect(page.getByLabel("Code 01")).toHaveValue("B1");
+  await expect(page.getByLabel("Name 01")).toHaveValue("Measured dark");
+  expect([...origins]).toEqual([new URL(page.url()).origin]);
+});

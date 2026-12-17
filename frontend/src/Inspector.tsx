@@ -75,6 +75,9 @@ export function Inspector({ page, book, result, change, palette }: Props) {
                   className="icon"
                   onClick={() =>
                     tune({
+                      physical: false,
+                      diameter_mm: 3.5,
+                      gap_mm: 0.5,
                       size: 0.9,
                       columns: 48,
                       shape: "circle",
@@ -109,28 +112,62 @@ export function Inspector({ page, book, result, change, palette }: Props) {
                   ),
                 )}
               </div>
-              <Slider
-                label="Dots across"
-                min={16}
-                max={90}
-                value={edit.columns}
-                onChange={(v) => tune({ columns: v }, true)}
-              />
-              <Slider
-                label="Dot size"
-                min={50}
-                max={96}
-                unit="%"
-                value={edit.size * 100}
-                onChange={(v) => tune({ size: v / 100 }, true)}
-                hint={
-                  g
-                    ? diameter.toFixed(2) +
-                      " mm diameter · " +
-                      space.toFixed(2) +
-                      " mm gap"
-                    : undefined
-                }
+              {edit.physical ? (
+                <>
+                  <Slider
+                    label="Dot diameter"
+                    unit=" mm"
+                    min={2.5}
+                    max={8}
+                    step={0.1}
+                    value={edit.diameter_mm}
+                    onChange={(v) => tune({ diameter_mm: v }, true)}
+                  />
+                  <Slider
+                    label="Dot spacing"
+                    unit=" mm"
+                    min={0.4}
+                    max={4}
+                    step={0.05}
+                    value={edit.gap_mm}
+                    onChange={(v) => tune({ gap_mm: v }, true)}
+                    hint={
+                      g ? g.cols + " across · " + g.rows + " rows" : undefined
+                    }
+                  />
+                </>
+              ) : (
+                <>
+                  {" "}
+                  <Slider
+                    label="Dots across"
+                    min={16}
+                    max={90}
+                    value={edit.columns}
+                    onChange={(v) => tune({ columns: v }, true)}
+                  />
+                  <Slider
+                    label="Dot size"
+                    min={50}
+                    max={96}
+                    unit="%"
+                    value={edit.size * 100}
+                    onChange={(v) => tune({ size: v / 100 }, true)}
+                    hint={
+                      g
+                        ? diameter.toFixed(2) +
+                          " mm diameter · " +
+                          space.toFixed(2) +
+                          " mm gap"
+                        : undefined
+                    }
+                  />
+                </>
+              )}
+              <Toggle
+                label="Set dimensions in mm"
+                value={edit.physical}
+                onChange={(physical) => tune({ physical })}
               />
               {g && g.font < 4 && (
                 <p role="alert">

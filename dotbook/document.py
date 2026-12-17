@@ -118,7 +118,7 @@ def puzzle(
     for row, indices in enumerate(mosaic.indices):
         for col, index in enumerate(indices):
             x, y = g.center(col, row)
-            x += area.left
+            x += area.left + (area.w - g.width) / 2
             y += area.top + 26
             cell(c, page.edit.shape, x, y, g.diameter / 2, False)
             c.drawCentredString(x, y + g.font * 0.36, f"{int(index) + 1:02}")

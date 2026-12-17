@@ -130,16 +130,30 @@ def palette(book: Book, photos: dict[str, bytes]) -> list[Marker]:
             sample(photos[p.photo], p.edit.model_dump_json(), round(g.width / g.height, 5))
         )
     strip = Image.frombytes("RGB", (64, len(samples) * 64), b"".join(samples))
-    quantized = strip.quantize(colors=book.colors, method=Image.Quantize.MEDIANCUT)
+    # Over-sample before reducing. Plain median cut often spends several pens
+    # on near-identical background tones and loses small accents such as eyes.
+    quantized = strip.quantize(
+        colors=min(256, book.colors * 8), method=Image.Quantize.MEDIANCUT
+    )
     raw = quantized.getpalette()
     assert raw is not None
-    # Interleave light and dark tones so numeric order does not encode luminance.
-    used = sorted(
-        {
-            bytes(raw[i * 3 : i * 3 + 3]).hex().upper()
-            for i in np.unique(np.asarray(quantized)).tolist()
-        }
-    )
+    ids, weights = np.unique(np.asarray(quantized), return_counts=True)
+    candidates = np.reshape(np.asarray(raw, dtype=np.uint8), (-1, 3))[ids]
+    colors = rgb2lab(candidates)
+    distances = deltaE_ciede2000(colors[:, None, :], colors[None, :, :])
+    chosen = [int(weights.argmax())]
+    nearest = distances[chosen[0]].copy()
+    while len(chosen) < book.colors and nearest.max() > 0:
+        selected = int((nearest * weights**0.17).argmax())
+        chosen.append(selected)
+        nearest = np.minimum(nearest, distances[selected])
+    groups = distances[:, chosen].argmin(axis=1)
+    used = []
+    for n in range(len(chosen)):
+        members = groups == n
+        center = np.average(candidates[members], axis=0, weights=weights[members])
+        used.append(np.rint(center).astype(np.uint8).tobytes().hex().upper())
+    used = list(dict.fromkeys(used))
     return [
         Marker(code=f"{n:02d}", hex="#" + color)
         for n, color in enumerate(used[::2] + used[1::2][::-1], 1)
