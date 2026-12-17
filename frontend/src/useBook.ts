@@ -1,13 +1,13 @@
 import { useEffect, useRef, useState } from "react";
 
 import {
-  api,
   type Book,
   message,
   type Page,
   type Preview,
   type Project,
 } from "./model";
+import { loadBookPhotos, requestPreview, saveProject } from "./storage";
 
 export interface BookSession {
   book: Book;
@@ -23,7 +23,8 @@ export interface BookSession {
   busy: boolean;
   result: Preview | undefined;
   updating: boolean;
-  path: string;
+  thumbUrls: Record<string, string>;
+  workingUrls: Record<string, string>;
 }
 
 export function useBook(initial: Project, adjusted: boolean): BookSession {
@@ -39,10 +40,14 @@ export function useBook(initial: Project, adjusted: boolean): BookSession {
   const [past, setPast] = useState<Book[]>([]);
   const [future, setFuture] = useState<Book[]>([]);
   const [saving, setSaving] = useState(false);
+  const [urls, setUrls] = useState<{
+    thumbs: Record<string, string>;
+    working: Record<string, string>;
+  }>({ thumbs: {}, working: {} });
   const lastEditRef = useRef(0);
   const page = book.pages.find((p) => p.id === selected) ?? book.pages[0];
   const dirty = saved.book !== book;
-  const path = `books/${initial.id}`;
+
   function change(patch: Partial<Book>, continuous = false) {
     if (!continuous || Date.now() - lastEditRef.current > 450) {
       setPast([...past.slice(-39), book]);
@@ -80,25 +85,29 @@ export function useBook(initial: Project, adjusted: boolean): BookSession {
     setFuture([]);
     setError("");
   }
+
   useEffect(() => {
     if (!dirty || saving || error) {
       return;
     }
     const timeout = setTimeout(() => {
       setSaving(true);
-      api<Project>(`${path}?revision=${saved.revision}`, {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(book),
-      })
-        .then((result) => setSaved({ ...result, book }))
+      saveProject(initial.id, book, saved.revision)
+        .then((result) => {
+          setSaved({ ...result, book });
+        })
         .catch((e: unknown) => {
           setError(message(e));
         })
-        .finally(() => setSaving(false));
+        .finally(() => {
+          setSaving(false);
+        });
     }, 220);
-    return () => clearTimeout(timeout);
-  }, [book, dirty, saved.revision, path, error, saving]);
+    return () => {
+      clearTimeout(timeout);
+    };
+  }, [book, dirty, saved.revision, initial.id, error, saving]);
+
   useEffect(() => {
     if (!dirty && !saving) {
       return;
@@ -107,25 +116,60 @@ export function useBook(initial: Project, adjusted: boolean): BookSession {
       event.preventDefault();
     };
     window.addEventListener("beforeunload", warn);
-    return () => window.removeEventListener("beforeunload", warn);
+    return () => {
+      window.removeEventListener("beforeunload", warn);
+    };
   }, [dirty, saving]);
+
+  const photoIdsKey = Array.from(new Set(book.pages.map((p) => p.photo)))
+    .sort()
+    .join(",");
+
+  useEffect(() => {
+    let active = true;
+    const created: string[] = [];
+    loadBookPhotos(initial.id)
+      .then((photos) => {
+        if (!active) {
+          return;
+        }
+        const thumbs: Record<string, string> = {};
+        const working: Record<string, string> = {};
+        for (const [id, blobs] of Object.entries(photos)) {
+          const thumbUrl = URL.createObjectURL(blobs.thumb);
+          const workingUrl = URL.createObjectURL(blobs.working);
+          created.push(thumbUrl, workingUrl);
+          thumbs[id] = thumbUrl;
+          working[id] = workingUrl;
+        }
+        setUrls({ thumbs, working });
+      })
+      .catch((e: unknown) => {
+        if (active) {
+          setError(message(e));
+        }
+      });
+    return () => {
+      active = false;
+      for (const url of created) {
+        URL.revokeObjectURL(url);
+      }
+    };
+  }, [initial.id, photoIdsKey]);
+
   const pageId = page?.id;
   const result = preview?.page === pageId ? preview?.data : undefined;
   const ready =
     preview?.page === pageId &&
     preview?.revision === saved.revision &&
     (!adjusted || result?.processed != null);
+
   useEffect(() => {
     if (!pageId || dirty || saving || error || ready) {
       return;
     }
     const controller = new AbortController();
-    api<Preview>(
-      `${path}/preview/${pageId}?revision=${saved.revision}&processed=${String(adjusted)}`,
-      {
-        signal: controller.signal,
-      },
-    )
+    requestPreview(initial.id, book, pageId, adjusted, controller.signal)
       .then((data) => {
         if (!controller.signal.aborted) {
           setPreview({ data, page: pageId, revision: saved.revision });
@@ -136,8 +180,21 @@ export function useBook(initial: Project, adjusted: boolean): BookSession {
           setError(message(e));
         }
       });
-    return () => controller.abort();
-  }, [pageId, saved.revision, path, dirty, saving, error, ready, adjusted]);
+    return () => {
+      controller.abort();
+    };
+  }, [
+    pageId,
+    saved.revision,
+    initial.id,
+    book,
+    dirty,
+    saving,
+    error,
+    ready,
+    adjusted,
+  ]);
+
   return {
     book,
     change,
@@ -152,6 +209,7 @@ export function useBook(initial: Project, adjusted: boolean): BookSession {
     busy: dirty || saving,
     result,
     updating: dirty || saving || !ready,
-    path,
+    thumbUrls: urls.thumbs,
+    workingUrls: urls.working,
   };
 }

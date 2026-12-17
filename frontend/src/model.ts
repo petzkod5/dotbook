@@ -61,6 +61,7 @@ export interface Print {
   back: string;
 }
 export interface Book {
+  version: 1;
   title: string;
   pages: Page[];
   defaults: Edit;
@@ -90,13 +91,90 @@ export interface Preview {
     stagger: boolean;
   };
 }
+export interface Preflight {
+  width: number;
+  height: number;
+  minimum_font: number;
+  minimum_gap: number;
+  too_small: number[];
+}
 /** FastAPI reports a message string or a list of validation errors. */
 interface Failure {
   detail?: string | { msg?: string }[];
 }
+export const MAX_PAGES = 100;
+export const MAX_BYTES = 25 * 1024 * 1024;
+export const MAX_BOOK = 500 * 1024 * 1024;
+
+export function newId(): string {
+  const bytes = new Uint8Array(16);
+  crypto.getRandomValues(bytes);
+  return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+export function defaultEdit(): Edit {
+  return {
+    physical: false,
+    diameter_mm: 3.5,
+    gap_mm: 0.5,
+    columns: 48,
+    size: 0.9,
+    shape: "circle",
+    dither: false,
+    fit: "fill",
+    zoom: 1,
+    x: 0.5,
+    y: 0.5,
+    brightness: 1,
+    contrast: 1.08,
+    saturation: 1.08,
+    sharpness: 1.3,
+    simplify: 0,
+    faces: false,
+    background: null,
+    subject: null,
+    tolerance: 35,
+  };
+}
+
+export function defaultPrint(): Print {
+  return {
+    paper: "Letter",
+    width: 8.5,
+    height: 11,
+    landscape: false,
+    binding: "Wire-O",
+    side: "left",
+    gutter: 0.75,
+    margin: 0.375,
+    bleed: 0,
+    sides: "single",
+    outline: 0.45,
+    font: 6,
+    opacity: 0.55,
+    answers: 0,
+    instructions: false,
+    reference: false,
+    dedication: "",
+    front_photo: null,
+    back_photo: null,
+    back: "",
+  };
+}
+
+export function defaultBook(title = "Untitled book"): Book {
+  return {
+    version: 1,
+    title,
+    pages: [],
+    defaults: defaultEdit(),
+    colors: 16,
+    markers: [],
+    print: defaultPrint(),
+  };
+}
+
 export const number = (i: number): string => String(i + 1).padStart(2, "0");
-export const photoUrl = (id: string, page: Page, thumb = false): string =>
-  `/api/books/${id}/photos/${page.photo}${thumb ? "?thumb=true" : ""}`;
 /** The text to show for a rejected promise or caught exception. */
 export const message = (error: unknown): string =>
   error instanceof Error ? error.message : String(error);
