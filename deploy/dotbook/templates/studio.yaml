@@ -23,6 +23,8 @@ spec:
       {{- end }}
     spec:
       {{- include "dotbook.pod" . | nindent 6 }}
+      {{- /* Kubernetes mirrors this alias. Helm 3 must own both fields to remove both on rollback to 0.1. */}}
+      serviceAccount: {{ include "dotbook.serviceAccount" . | quote }}
       terminationGracePeriodSeconds: {{ .Values.terminationGracePeriodSeconds }}
       {{- with .Values.affinity }}
       affinity:

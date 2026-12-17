@@ -103,3 +103,15 @@ runtimeClassName: {{ . | quote }}
 {{- $name -}}
 {{- end -}}
 {{- end -}}
+
+{{/* Both jobs must provision and use the snapshot volume on the writer's node. */}}
+{{- define "dotbook.colocate" -}}
+affinity:
+  podAffinity:
+    requiredDuringSchedulingIgnoredDuringExecution:
+      - labelSelector:
+          matchLabels:
+            {{- include "dotbook.selector" . | nindent 12 }}
+            app.kubernetes.io/name: dotbook
+        topologyKey: kubernetes.io/hostname
+{{- end -}}

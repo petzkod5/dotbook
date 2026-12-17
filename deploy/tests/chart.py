@@ -346,3 +346,29 @@ def test_hook_rejects_anonymous_success(monkeypatch):
     Connection.status = 200
     with pytest.raises(SystemExit, match="Unexpected anonymous response"):
         exec(script, {})
+
+
+def test_rollback_owns_both_kubernetes_account_fields():
+    for config in (
+        {},
+        {"serviceAccount": {"create": False}},
+        {"serviceAccount": {"name": "dedicated"}},
+    ):
+        spec = pod(render(config))
+        assert spec["serviceAccount"] == spec["serviceAccountName"]
+
+
+def test_backup_binds_before_first_schedule_without_database_access():
+    original = {"backup": {"enabled": True, "suspend": True}}
+    r = render(original)
+    job = next(v for (k, _), v in r.items() if k == "Job")
+    spec = job["spec"]["template"]["spec"]
+    cron = r["CronJob", "studio-backup"]["spec"]["jobTemplate"]["spec"]["template"]["spec"]
+    assert spec["affinity"] == cron["affinity"]
+    assert spec["volumes"] == [cron["volumes"][1]]
+    assert len(spec["containers"][0]["volumeMounts"]) == 1
+    assert "helm.sh/hook" not in job["metadata"].get("annotations", {})
+    assert not any(v["name"] == "snapshots" for v in pod(r)["volumes"])
+    # A changed immutable Job template must have a different resource name.
+    newer = render({**original, "image": {"repository": "repo", "tag": "v3"}})
+    assert ("Job", job["metadata"]["name"]) not in newer

@@ -18,7 +18,7 @@ helm upgrade --install studio ./deploy/dotbook \
   --kube-context "$KUBE_CONTEXT" --namespace dotbook --create-namespace \
   --set-string image.repository="$STUDIO_REPOSITORY" \
   --set-string image.digest="$STUDIO_DIGEST" \
-  --set ingress.enabled=false --wait --timeout 10m
+  --set ingress.enabled=false --wait --wait-for-jobs --timeout 10m
 kubectl --context "$KUBE_CONTEXT" -n dotbook port-forward service/studio 8000:8000 --address=127.0.0.1
 ```
 
@@ -29,7 +29,7 @@ Open http://127.0.0.1:8000. For an authenticated installation, start with one of
 helm lint --strict ./deploy/dotbook -f "$STUDIO_VALUES"
 helm upgrade --install studio ./deploy/dotbook \
   --kube-context "$KUBE_CONTEXT" -n dotbook -f "$STUDIO_VALUES" \
-  --wait --timeout 10m
+  --wait --wait-for-jobs --timeout 10m
 helm test studio --kube-context "$KUBE_CONTEXT" -n dotbook --logs
 ```
 
@@ -78,7 +78,9 @@ The annotated `values.yaml` lists defaults. Run `helm show values ./deploy/dotbo
 
 ## Backups
 
-Enable `backup.enabled` only with the new Studio image containing `python -m dotbook.backup rotate`. The scheduled pod runs on the Studio node, mounts the database read-only, and writes SQLite online snapshots to a separate claim. The CSI driver must support same-node [ReadWriteOnce sharing](https://kubernetes.io/docs/concepts/storage/persistent-volumes/#access-modes), reliable SQLite locking and hard links on the destination. Use a compatible volume topology. Set storage.accessMode accurately for existing claims. ReadWriteOncePod cannot be shared with this job.
+Enable `backup.enabled` only with the new Studio image containing `python -m dotbook.backup rotate`. A one-time storage check runs even if the schedule is suspended. It binds [delayed-provisioning volumes](https://kubernetes.io/docs/concepts/storage/storage-classes/#volume-binding-mode) on the Studio node and checks write and hard-link support inside a temporary directory. It cannot mount the live database. Use `--wait --wait-for-jobs` and inspect failed Jobs before relying on backup coverage. The check runs again when its immutable pod template changes.
+
+The scheduled pod runs on the Studio node, mounts the database read-only, and writes SQLite online snapshots to a separate claim. The CSI driver must support same-node [ReadWriteOnce sharing](https://kubernetes.io/docs/concepts/storage/persistent-volumes/#access-modes), reliable SQLite locking and hard links on the destination. Use a compatible volume topology. Set storage.accessMode accurately for existing claims. ReadWriteOncePod cannot be shared with this job.
 
 | Values | Behavior |
 | --- | --- |
@@ -103,7 +105,7 @@ The log prints the snapshot filename. The backup PVC holds `<namespace>/<release
 ## Upgrade and removal
 
 1. Back up first, retain the prior image and save the release values securely. Deployments keep one replica and use Recreate. Upgrades interrupt service while the writer is replaced. HPA or concurrent writers are unsupported.
-2. From 0.1.x, keep the release name, namespace and original claim settings. The legacy scalar image and original host, secret and controller fields still work. Move to the image map when convenient. Pass a complete values file to `helm upgrade --reset-values` so new defaults are loaded. Avoid carrying the old defaults forward with `--reuse-values`. Check the rendered claims before proceeding.
+2. From 0.1.x, keep the release name, namespace and original claim settings. The legacy scalar image and original host, secret and controller fields still work. Move to the image map when convenient. Pass a complete values file to `helm upgrade --reset-values` so new defaults are loaded. Alternatively use [`--reset-then-reuse-values`](https://helm.sh/docs/helm/helm_upgrade/) on Helm versions supporting that flag. Do not use `--reuse-values` across the 0.1 to 0.2 boundary, as it discards required new defaults. Check the rendered claims before proceeding.
 3. Do not change fullnameOverride, subPath, access mode, class or claim ownership in place. Provision a new claim and rehearse restore for storage migrations. For expansion check driver support and back up first.
 4. Use `helm history` and `helm rollback` with an explicit context, namespace and revision. Application rollback does not reverse a storage change. Keep pre-upgrade snapshots.
 5. A managed claim with retain=true survives Helm uninstall. Namespace deletion and storage reclaim policies can still delete data. On reinstall set storage.existingClaim and backup.storage.existingClaim to retained names. Confirm contents before deleting any volume.

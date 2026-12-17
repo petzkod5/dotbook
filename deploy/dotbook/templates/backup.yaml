@@ -28,15 +28,7 @@ spec:
         spec:
           {{- include "dotbook.pod" . | nindent 10 }}
           restartPolicy: Never
-          # A ReadWriteOnce volume can only be shared on the writer's node.
-          affinity:
-            podAffinity:
-              requiredDuringSchedulingIgnoredDuringExecution:
-                - labelSelector:
-                    matchLabels:
-                      {{- include "dotbook.selector" . | nindent 22 }}
-                      app.kubernetes.io/name: dotbook
-                  topologyKey: kubernetes.io/hostname
+          {{- include "dotbook.colocate" . | nindent 10 }}
           containers:
             - name: snapshot
               {{- include "dotbook.image" . | nindent 14 }}

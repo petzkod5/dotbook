@@ -57,7 +57,7 @@ htpasswd -nB studio > "$users" &&
 rm -f "$users"
 helm upgrade --install studio ./deploy/dotbook --kube-context "$LAB_CONTEXT" -n dotbook \
   --set-string image.repository="$STUDIO_REPOSITORY" --set-string image.digest="$STUDIO_DIGEST" \
-  --set-string host="$STUDIO_HOST" --wait --timeout 10m
+  --set-string host="$STUDIO_HOST" --wait --wait-for-jobs --timeout 10m
 ```
 
 3. The [BasicAuth middleware](https://doc.traefik.io/traefik/master/reference/routing-configuration/http/middlewares/basicauth/) protects the entire hostname and removes the authorization header upstream. The service is ClusterIP only. NetworkPolicy denies egress and admits only TCP 8000 from pods in `traefikNamespace` (default `kube-system`) with label `app.kubernetes.io/name` matching `traefikLabel` (default `traefik`). Override both as needed. Avoid host-networked ingress controllers that bypass pod policy. Do not cache API responses or log upload bodies. Restrict pod exec, port forwarding, secret access and node administration.
