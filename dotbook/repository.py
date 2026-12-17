@@ -32,6 +32,7 @@ class Repository:
                   original BLOB NOT NULL, working BLOB NOT NULL, thumb BLOB NOT NULL,
                   PRIMARY KEY(book,id)
                 );
+                CREATE INDEX IF NOT EXISTS photos_book_id_thumb ON photos(book, id, thumb);
             """)
 
     @contextmanager
@@ -117,9 +118,13 @@ class Repository:
 
     def image(self, key: str, photo: str, thumb: bool):
         with self.transaction() as db:
+            # SQLite otherwise prefers the unique key and traverses both large
+            # photo BLOBs to reach a single thumbnail.
             row = db.execute(
-                "SELECT CASE WHEN ? THEN thumb ELSE working END FROM photos WHERE book=? AND id=?",
-                (thumb, key, photo),
+                "SELECT thumb FROM photos INDEXED BY photos_book_id_thumb WHERE book=? AND id=?"
+                if thumb
+                else "SELECT working FROM photos WHERE book=? AND id=?",
+                (key, photo),
             ).fetchone()
             if not row:
                 raise Missing

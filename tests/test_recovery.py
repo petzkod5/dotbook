@@ -8,6 +8,32 @@ from fastapi.testclient import TestClient
 
 from dotbook.api import create_app
 from dotbook.backup import copy_database
+from dotbook.repository import Repository
+
+
+def test_existing_book_gains_covering_thumbnail_index(tmp_path):
+    client = TestClient(create_app(tmp_path))
+    project = client.post("/api/books?example=true").json()
+    key = project["id"]
+    store = Repository(tmp_path)
+    with store.transaction() as db:
+        db.execute("DROP INDEX photos_book_id_thumb")
+        before = dict(db.execute("SELECT id,thumb FROM photos WHERE book=?", (key,)))
+
+    for _ in range(2):
+        upgraded = Repository(tmp_path)
+        with upgraded.transaction() as db:
+            plan = db.execute(
+                "EXPLAIN QUERY PLAN SELECT id,thumb FROM photos WHERE book=?", (key,)
+            ).fetchall()
+            assert any("COVERING INDEX photos_book_id_thumb" in row[3] for row in plan)
+            assert db.execute("PRAGMA integrity_check").fetchone() == ("ok",)
+        book, _, thumbs, _ = upgraded.snapshot(key, project["revision"], preflight=True)
+        assert book.model_dump() == project["book"]
+        assert thumbs == before
+        for pid, data in thumbs.items():
+            assert upgraded.image(key, pid, thumb=True) == data
+            assert upgraded.image(key, pid, thumb=False).startswith(b"\x89PNG")
 
 
 def test_cold_restore_preserves_edits_and_assets(tmp_path):
