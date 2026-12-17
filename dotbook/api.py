@@ -10,7 +10,7 @@ from pydantic import ValidationError
 
 from .archive import pack, unpack
 from .document import build_pdf
-from .imaging import MAX_BYTES, convert, encode, palette
+from .imaging import MAX_BYTES, convert, crop, encode, palette
 from .models import Book, Page, new_id
 from .repository import MAX_BOOK, Conflict, Missing, Repository
 
@@ -131,7 +131,14 @@ def create_app(root: Path | None = None) -> FastAPI:
         page = next(p for p in book.pages if p.id == page_id)
         markers = palette(book, thumbnails)
         result = convert(page, book, markers, working[page.photo])
+        source = None
+        if page.edit.background and page.edit.subject:
+            image = crop(
+                working[page.photo], page.edit, result.grid.width / result.grid.height, 420
+            )
+            source = "data:image/jpeg;base64," + b64encode(encode(image, "JPEG")).decode()
         return {
+            "selection": source,
             "markers": markers,
             "grid": result.grid,
             "indices": result.indices.tolist(),

@@ -16,6 +16,7 @@ import {
   type Preview,
   number,
 } from "./model";
+import { SubjectBox, inset } from "./SubjectBox";
 import { Slider, Toggle, Select } from "./ui";
 
 type Props = {
@@ -310,10 +311,17 @@ export function Inspector({ page, book, result, change, palette }: Props) {
               />
               {edit.background && (
                 <>
-                  <small>
-                    Replaces connected areas of similar color starting at the
-                    corners. Best on plain backdrops.
-                  </small>
+                  <Select
+                    label="Background method"
+                    value={edit.subject ? "subject" : "corners"}
+                    options={{
+                      corners: "Plain backdrop",
+                      subject: "Select subject",
+                    }}
+                    onChange={(v) =>
+                      tune({ subject: v === "subject" ? inset : null })
+                    }
+                  />
                   <label className="row spread">
                     Background
                     <input
@@ -322,12 +330,25 @@ export function Inspector({ page, book, result, change, palette }: Props) {
                       onChange={(e) => tune({ background: e.target.value })}
                     />
                   </label>
-                  <Slider
-                    label="Tolerance"
-                    max={150}
-                    value={edit.tolerance}
-                    onChange={(v) => tune({ tolerance: v }, true)}
-                  />
+                  {edit.subject ? (
+                    <SubjectBox
+                      image={result?.selection}
+                      box={edit.subject}
+                      change={(subject) => tune({ subject })}
+                    />
+                  ) : (
+                    <>
+                      <small>
+                        Replaces similar colors connected to the corners.
+                      </small>
+                      <Slider
+                        label="Tolerance"
+                        max={150}
+                        value={edit.tolerance}
+                        onChange={(v) => tune({ tolerance: v }, true)}
+                      />
+                    </>
+                  )}
                 </>
               )}
             </section>

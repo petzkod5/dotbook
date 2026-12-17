@@ -12,7 +12,7 @@ from PIL import Image, ImageColor, ImageEnhance, ImageFilter, ImageOps
 from skimage.color import deltaE_ciede2000, rgb2lab
 
 from .layout import Grid, grid
-from .models import Book, Edit, Marker, Page
+from .models import Book, Edit, Marker, Page, Subject
 
 pillow_heif.register_heif_opener()
 MAX_BYTES = 25 * 1024**2
@@ -47,11 +47,18 @@ def decode(data: bytes) -> tuple[bytes, bytes]:
         ) from err
 
 
-def enhance_faces(image: Image.Image) -> Image.Image:
+def detect_faces(image: Image.Image) -> list[tuple[int, int, int, int]]:
     gray = cv2.cvtColor(np.asarray(image), cv2.COLOR_RGB2GRAY)
     detector = cv2.CascadeClassifier(haarcascades + "haarcascade_frontalface_default.xml")
-    mask = np.zeros_like(gray)
-    for x, y, w, h in detector.detectMultiScale(gray, 1.12, 5, minSize=(24, 24)):
+    return [
+        (int(x), int(y), int(w), int(h))
+        for x, y, w, h in detector.detectMultiScale(gray, 1.12, 5, minSize=(24, 24))
+    ]
+
+
+def enhance_faces(image: Image.Image) -> Image.Image:
+    mask = np.zeros((image.height, image.width), dtype=np.uint8)
+    for x, y, w, h in detect_faces(image):
         cv2.ellipse(mask, (x + w // 2, y + h // 2), (w // 2, h // 2), 0, 0, 360, 255, -1)
     sharp = image.filter(
         ImageFilter.UnsharpMask(radius=max(image.size) / 60, percent=110, threshold=3)
@@ -61,7 +68,32 @@ def enhance_faces(image: Image.Image) -> Image.Image:
     )
 
 
-def adjust(data: bytes, edit: Edit, aspect: float, bound: int = 800) -> Image.Image:
+def isolate(image: Image.Image, box: Subject, color: str) -> Image.Image:
+    """Use the area outside the selection as definite background."""
+    small = image.copy()
+    small.thumbnail((320, 320))
+    w, h = small.size
+    x, y = round(box.left * w), round(box.top * h)
+    right, bottom = round(box.right * w), round(box.bottom * h)
+    if right - x < 3 or bottom - y < 3 or (right - x, bottom - y) == (w, h):
+        raise ValueError("Make the subject box larger and leave some background outside it.")
+    mask = np.zeros((h, w), np.uint8)
+    # GrabCut seeds its initial color clusters from OpenCV's thread-local RNG.
+    cv2.setRNGSeed(42)
+    cv2.grabCut(
+        np.asarray(small),
+        mask,
+        (x, y, right - x, bottom - y),
+        np.zeros((1, 65), np.float64),
+        np.zeros((1, 65), np.float64),
+        4,
+        cv2.GC_INIT_WITH_RECT,
+    )
+    alpha = Image.fromarray((mask & 1) * 255).resize(image.size, Image.Resampling.BILINEAR)
+    return Image.composite(image, Image.new("RGB", image.size, color), alpha)
+
+
+def crop(data: bytes, edit: Edit, aspect: float, bound: int) -> Image.Image:
     image = Image.open(BytesIO(data)).convert("RGB")
     target = (max(1, round(bound * min(1, aspect))), max(1, round(bound * min(1, 1 / aspect))))
     if edit.fit == "fill":
@@ -76,7 +108,14 @@ def adjust(data: bytes, edit: Edit, aspect: float, bound: int = 800) -> Image.Im
         )
     else:
         image = ImageOps.pad(image, target, color="white", centering=(edit.x, edit.y))
-    if edit.background:
+    return image
+
+
+def adjust(data: bytes, edit: Edit, aspect: float, bound: int = 800) -> Image.Image:
+    image = crop(data, edit, aspect, bound)
+    if edit.background and edit.subject:
+        image = isolate(image, edit.subject, edit.background)
+    elif edit.background:
         # Restrict removal to the connected backdrop touching a corner.
         pixels = np.array(image)
         mask = np.zeros((image.height + 2, image.width + 2), np.uint8)

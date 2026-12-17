@@ -30,6 +30,21 @@ class Marker(Model):
         return r, g, b
 
 
+class Subject(Model):
+    left: Unit = 0.05
+    top: Unit = 0.05
+    right: Unit = 0.95
+    bottom: Unit = 0.95
+
+    @model_validator(mode="after")
+    def bounds(self) -> Self:
+        if self.right - self.left < 0.04999 or self.bottom - self.top < 0.04999:
+            raise ValueError("Select at least 5% of each image dimension.")
+        if (self.left, self.top, self.right, self.bottom) == (0, 0, 1, 1):
+            raise ValueError("Leave some background outside the subject.")
+        return self
+
+
 class Edit(Model):
     physical: bool = False
     diameter_mm: float = Field(default=3.5, ge=2.5, le=8)
@@ -49,6 +64,7 @@ class Edit(Model):
     simplify: Unit = 0
     faces: bool = False
     background: Hex | None = None
+    subject: Subject | None = None
     tolerance: int = Field(default=35, ge=0, le=150)
 
 

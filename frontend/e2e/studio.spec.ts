@@ -149,3 +149,40 @@ test("keep physical markers and page order across a portable project round trip"
   await expect(page.getByLabel("Name 01")).toHaveValue("Measured dark");
   expect([...origins]).toEqual([new URL(page.url()).origin]);
 });
+
+test("isolate a subject on the crop and retain the selection", async ({
+  page,
+}) => {
+  await page.request.post("/api/books?example=true");
+  await start(page);
+  await button(page, "The Red Fox Page 02").click();
+  await button(page, "Adjusted").click();
+  await button(page, "Photo").click();
+  await page.getByLabel("Replace background").check();
+  await page.getByLabel("Background method").selectOption("subject");
+  const image = page.getByAltText("Subject selection");
+  await expect(image).toBeVisible();
+  await image.scrollIntoViewIfNeeded();
+  const r = (await image.boundingBox())!;
+  await page.mouse.move(r.x + 0.1 * r.width, r.y + 0.15 * r.height);
+  await page.mouse.down();
+  await page.mouse.move(r.x + 0.95 * r.width, r.y + 0.93 * r.height, {
+    steps: 8,
+  });
+  await page.mouse.up();
+  await page.getByText("Box position").click();
+  await expect(page.getByLabel("Box left")).toHaveValue("10");
+  await expect(button(page, "Export PDF")).toBeEnabled();
+  await expect(page.getByRole("alert")).toHaveCount(0);
+  await page.reload();
+  await button(page, "The Red Fox Page 02").click();
+  await button(page, "Photo").click();
+  await button(page, "Adjusted").click();
+  await expect(image).toBeVisible();
+  await button(page, "Reset selection").scrollIntoViewIfNeeded();
+  await capture(page, "subject");
+  await page.getByText("Box position").click();
+  await expect(page.getByLabel("Box top")).toHaveValue("15");
+  await button(page, "Reset selection").click();
+  await expect(page.getByLabel("Box top")).toHaveValue("5");
+});

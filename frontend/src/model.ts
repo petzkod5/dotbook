@@ -1,4 +1,10 @@
 export type Marker = { code: string; name: string; hex: string };
+export type Subject = {
+  left: number;
+  top: number;
+  right: number;
+  bottom: number;
+};
 export type Edit = {
   physical: boolean;
   diameter_mm: number;
@@ -18,6 +24,7 @@ export type Edit = {
   simplify: number;
   faces: boolean;
   background: string | null;
+  subject: Subject | null;
   tolerance: number;
 };
 export type Page = {
@@ -62,6 +69,7 @@ export type Preview = {
   markers: Marker[];
   indices: number[][];
   processed: string;
+  selection: string | null;
   grid: {
     cols: number;
     rows: number;
