@@ -1,0 +1,29 @@
+{{- range $item := list (dict "spec" .Values.storage "name" (include "dotbook.claim" .) "enabled" .Values.storage.enabled) (dict "spec" .Values.backup.storage "name" (include "dotbook.backupClaim" .) "enabled" .Values.backup.enabled) }}
+{{- $cfg := $item.spec }}
+{{- if and $item.enabled (not $cfg.existingClaim) }}
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ $item.name | quote }}
+  namespace: {{ $.Release.Namespace | quote }}
+  labels:
+    {{- toYaml (merge (include "dotbook.labels" $ | fromYaml) $cfg.labels) | nindent 4 }}
+  {{- $annotations := merge (deepCopy $cfg.annotations) $.Values.commonAnnotations }}
+  {{- if $cfg.retain }}
+  {{- $_ := set $annotations "helm.sh/resource-policy" "keep" }}
+  {{- end }}
+  {{- with $annotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  accessModes: [{{ $cfg.accessMode }}]
+  {{- with $cfg.class }}
+  storageClassName: {{ ternary "" . (eq . "-") | quote }}
+  {{- end }}
+  resources:
+    requests:
+      storage: {{ $cfg.size | quote }}
+{{- end }}
+{{- end }}

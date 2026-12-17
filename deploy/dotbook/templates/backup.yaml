@@ -1,0 +1,73 @@
+{{- if .Values.backup.enabled }}
+{{- $b := .Values.backup }}
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  {{- include "dotbook.metadata" (dict "root" . "name" (include "dotbook.backupName" .)) | nindent 2 }}
+spec:
+  schedule: {{ $b.schedule | quote }}
+  timeZone: {{ $b.timeZone | quote }}
+  suspend: {{ $b.suspend }}
+  concurrencyPolicy: Forbid
+  startingDeadlineSeconds: {{ $b.startingDeadlineSeconds }}
+  successfulJobsHistoryLimit: {{ $b.successfulJobsHistoryLimit }}
+  failedJobsHistoryLimit: {{ $b.failedJobsHistoryLimit }}
+  jobTemplate:
+    spec:
+      activeDeadlineSeconds: {{ $b.activeDeadlineSeconds }}
+      backoffLimit: {{ $b.backoffLimit }}
+      template:
+        metadata:
+          labels:
+            {{- $labels := include "dotbook.labels" . | fromYaml }}
+            {{- toYaml (set $labels "app.kubernetes.io/name" "dotbook-backup") | nindent 12 }}
+          {{- with $b.podAnnotations }}
+          annotations:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+        spec:
+          {{- include "dotbook.pod" . | nindent 10 }}
+          restartPolicy: Never
+          # A ReadWriteOnce volume can only be shared on the writer's node.
+          affinity:
+            podAffinity:
+              requiredDuringSchedulingIgnoredDuringExecution:
+                - labelSelector:
+                    matchLabels:
+                      {{- include "dotbook.selector" . | nindent 22 }}
+                      app.kubernetes.io/name: dotbook
+                  topologyKey: kubernetes.io/hostname
+          containers:
+            - name: snapshot
+              {{- include "dotbook.image" . | nindent 14 }}
+              command: ["python", "-m", "dotbook.backup"]
+              args:
+                - rotate
+                - {{ printf "/backup/%s/%s" .Release.Namespace .Release.Name | quote }}
+                - --keep
+                - {{ $b.keep | quote }}
+              env:
+                - name: DOTBOOK_DATA
+                  value: /data
+              securityContext:
+                {{- toYaml .Values.securityContext | nindent 16 }}
+              resources:
+                {{- toYaml $b.resources | nindent 16 }}
+              volumeMounts:
+                {{- include "dotbook.dataMount" . | nindent 16 }}
+                  readOnly: true
+                - name: snapshots
+                  mountPath: /backup
+                - name: scratch
+                  mountPath: /tmp
+          volumes:
+            - name: books
+              persistentVolumeClaim:
+                claimName: {{ include "dotbook.claim" . | quote }}
+                readOnly: true
+            - name: snapshots
+              persistentVolumeClaim:
+                claimName: {{ include "dotbook.backupClaim" . | quote }}
+            - name: scratch
+              emptyDir: {{ toJson .Values.scratch }}
+{{- end }}

@@ -1,97 +1,98 @@
-{{- $name := .Release.Name -}}
-{{- if not .Values.storage.existingClaim }}
-apiVersion: v1
-kind: PersistentVolumeClaim
-metadata:
-  name: {{ $name }}-books
-  annotations:
-    helm.sh/resource-policy: keep
-spec:
-  accessModes: [ReadWriteOnce]
-  {{- with .Values.storage.class }}
-  storageClassName: {{ . | quote }}
-  {{- end }}
-  resources:
-    requests:
-      storage: {{ .Values.storage.size | quote }}
----
-{{- end }}
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  name: {{ $name }}
+  {{- include "dotbook.metadata" (dict "root" .) | nindent 2 }}
 spec:
   replicas: 1
   strategy:
     type: Recreate
+  minReadySeconds: {{ .Values.minReadySeconds }}
+  progressDeadlineSeconds: {{ .Values.progressDeadlineSeconds }}
+  revisionHistoryLimit: {{ .Values.revisionHistoryLimit }}
   selector:
     matchLabels:
-      app.kubernetes.io/instance: {{ $name }}
+      {{- include "dotbook.selector" . | nindent 6 }}
   template:
     metadata:
       labels:
-        app.kubernetes.io/instance: {{ $name }}
-        app.kubernetes.io/name: dotbook
+        {{- $labels := include "dotbook.labels" . | fromYaml }}
+        {{- toYaml (merge $labels .Values.podLabels) | nindent 8 }}
+      {{- with .Values.podAnnotations }}
+      annotations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
     spec:
-      automountServiceAccountToken: false
-      enableServiceLinks: false
-      terminationGracePeriodSeconds: 120
-      securityContext:
-        runAsNonRoot: true
-        runAsUser: 10001
-        runAsGroup: 10001
-        fsGroup: 10001
-        seccompProfile:
-          type: RuntimeDefault
-      {{- with .Values.imagePullSecret }}
-      imagePullSecrets:
-        - name: {{ . | quote }}
+      {{- include "dotbook.pod" . | nindent 6 }}
+      terminationGracePeriodSeconds: {{ .Values.terminationGracePeriodSeconds }}
+      {{- with .Values.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.topologySpreadConstraints }}
+      topologySpreadConstraints:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.initContainers }}
+      initContainers:
+        {{- toYaml . | nindent 8 }}
       {{- end }}
       containers:
         - name: studio
-          image: {{ required "Specify the built Studio image" .Values.image | quote }}
-          imagePullPolicy: IfNotPresent
+          {{- include "dotbook.image" . | nindent 10 }}
           ports:
             - name: http
               containerPort: 8000
+              protocol: TCP
           securityContext:
-            allowPrivilegeEscalation: false
-            readOnlyRootFilesystem: true
-            capabilities:
-              drop: [ALL]
-          readinessProbe:
+            {{- toYaml .Values.securityContext | nindent 12 }}
+          env:
+            - name: DOTBOOK_DATA
+              value: /data
+            {{- with .Values.extraEnv }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+          {{- with .Values.extraEnvFrom }}
+          envFrom:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          {{- range $key := list "startupProbe" "readinessProbe" "livenessProbe" }}
+          {{- $probe := index $.Values $key }}
+          {{- if $probe.enabled }}
+          {{ $key }}:
+            {{- if eq $key "livenessProbe" }}
+            tcpSocket:
+              port: http
+            {{- else }}
             httpGet:
               path: /api/health
               port: http
-            timeoutSeconds: 5
-          startupProbe:
-            httpGet:
-              path: /api/health
-              port: http
-            periodSeconds: 2
-            failureThreshold: 60
-          resources: {{- toYaml .Values.resources | nindent 12 }}
+            {{- end }}
+            {{- toYaml (omit $probe "enabled") | nindent 12 }}
+          {{- end }}
+          {{- end }}
+          resources:
+            {{- toYaml .Values.resources | nindent 12 }}
           volumeMounts:
-            - name: books
-              mountPath: /data
+            {{- include "dotbook.dataMount" . | nindent 12 }}
             - name: scratch
               mountPath: /tmp
+            {{- with .Values.extraVolumeMounts }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+        {{- with .Values.extraContainers }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
       volumes:
         - name: books
+          {{- if .Values.storage.enabled }}
           persistentVolumeClaim:
-            claimName: {{ default (printf "%s-books" $name) .Values.storage.existingClaim | quote }}
+            claimName: {{ include "dotbook.claim" . | quote }}
+          {{- else }}
+          emptyDir:
+            sizeLimit: {{ .Values.storage.size | quote }}
+          {{- end }}
         - name: scratch
-          emptyDir: {}
----
-apiVersion: v1
-kind: Service
-metadata:
-  name: {{ $name }}
-spec:
-  type: ClusterIP
-  selector:
-    app.kubernetes.io/instance: {{ $name }}
-  ports:
-    - name: http
-      port: 8000
-      targetPort: http
+          emptyDir: {{ toJson .Values.scratch }}
+        {{- with .Values.extraVolumes }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}

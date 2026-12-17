@@ -1,0 +1,47 @@
+{{- if .Values.networkPolicy.enabled }}
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  {{- include "dotbook.metadata" (dict "root" . "name" (printf "%s-private" (include "dotbook.name" .))) | nindent 2 }}
+spec:
+  podSelector:
+    matchLabels:
+      {{- include "dotbook.selector" . | nindent 6 }}
+      app.kubernetes.io/name: dotbook
+  policyTypes: [Ingress, Egress]
+  {{- if or .Values.networkPolicy.ingressFrom .Values.ingress.enabled }}
+  ingress:
+    - from:
+        {{- with .Values.networkPolicy.ingressFrom }}
+        {{- toYaml . | nindent 8 }}
+        {{- else }}
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: {{ .Values.traefikNamespace | quote }}
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: {{ .Values.traefikLabel | quote }}
+        {{- end }}
+      ports:
+        - protocol: TCP
+          port: 8000
+  {{- else }}
+  ingress: []
+  {{- end }}
+  egress: {{ toJson .Values.networkPolicy.egress }}
+{{- if .Values.backup.enabled }}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  {{- include "dotbook.metadata" (dict "root" . "name" (printf "%s-snapshots" (include "dotbook.name" .))) | nindent 2 }}
+spec:
+  podSelector:
+    matchLabels:
+      {{- include "dotbook.selector" . | nindent 6 }}
+      app.kubernetes.io/name: dotbook-backup
+  policyTypes: [Ingress, Egress]
+  ingress: []
+  egress: []
+{{- end }}
+{{- end }}

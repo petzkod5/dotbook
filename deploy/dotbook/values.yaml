@@ -1,14 +1,95 @@
-image: ""
+# Build the repository Dockerfile. Supply a repository and tag or SHA-256 digest.
+# The 0.1.x scalar form, e.g. image: registry.example.org/studio:2026.12, also works.
+image:
+  repository: ""
+  tag: ""
+  digest: ""
+  pullPolicy: IfNotPresent
+imagePullSecrets: [] # Kubernetes LocalObjectReferences, e.g. [{name: regcred}]
+imagePullSecret: "" # Legacy single secret, appended to imagePullSecrets.
+
+# Release name is the default resource name. Do not change on an existing installation.
+fullnameOverride: ""
+commonLabels: {}
+commonAnnotations: {}
+podLabels: {}
+podAnnotations: {}
+serviceAccount:
+  create: true
+  name: ""
+  annotations: {}
+
+# The application has no user accounts. Protect the ENTIRE origin, including /api.
 host: ""
-imagePullSecret: ""
-authSecret: dotbook-users
 tlsSecret: dotbook-tls
+authSecret: dotbook-users # Traefik basicAuth Secret with a bcrypt htpasswd file in key users.
+ingress:
+  enabled: true
+  provider: traefik # traefik | kubernetes | gateway
+  annotations: {}
+  className: "" # Required for networking.k8s.io Ingress.
+  externalAuth: false # Explicitly confirm upstream auth and HTTPS for Ingress / HTTPRoute.
+  traefik:
+    entryPoints: [websecure]
+    authMiddleware: "" # Existing same-namespace auth middleware instead of basicAuth.
+    middlewares: [] # Additional same-namespace middleware names, run after auth.
+    tlsOptions: "" # Existing TLSOption in this namespace.
+    priority: 0
+  gateway:
+    parentRefs: [] # Attach HTTPRoute to an authenticated HTTPS listener by sectionName.
+service:
+  port: 8000
+  annotations: {}
+  ipFamilyPolicy: ""
+  ipFamilies: []
+
+# Default to the bundled k3s Traefik. Override with precise controller peers below.
 traefikNamespace: kube-system
 traefikLabel: traefik
+networkPolicy:
+  enabled: true
+  # List of NetworkPolicyPeer objects. Replaces the Traefik default. When routing
+  # is disabled an empty list denies all inbound pod traffic.
+  ingressFrom: []
+  egress: [] # List of NetworkPolicyEgressRule objects. Studio needs no outbound traffic.
+
 storage:
-  size: 20Gi
-  class: ""
+  enabled: true # false uses disposable emptyDir, never a persistent database.
   existingClaim: ""
+  size: 20Gi
+  class: "" # Empty uses the cluster default. "-" sets storageClassName to "".
+  accessMode: ReadWriteOnce
+  subPath: ""
+  annotations: {}
+  labels: {}
+  retain: true
+scratch: {} # emptyDir settings for /tmp, e.g. {sizeLimit: 4Gi}
+
+# Online snapshots to a separate volume. Only supported with ReadWriteOnce data.
+backup:
+  enabled: false
+  schedule: "15 3 * * *"
+  timeZone: Etc/UTC
+  suspend: false
+  keep: 7 # Successful snapshots retained per release.
+  startingDeadlineSeconds: 900
+  activeDeadlineSeconds: 1800
+  backoffLimit: 1
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 3
+  podAnnotations: {}
+  storage:
+    existingClaim: ""
+    size: 40Gi
+    class: ""
+    accessMode: ReadWriteOnce
+    annotations: {}
+    labels: {}
+    retain: true
+  resources:
+    requests: {cpu: 50m, memory: 96Mi}
+    limits: {cpu: "1", memory: 512Mi}
+
 resources:
   requests:
     cpu: 250m
@@ -16,3 +97,50 @@ resources:
   limits:
     cpu: "4"
     memory: 4Gi
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 10001
+  runAsGroup: 10001
+  fsGroup: 10001
+  fsGroupChangePolicy: OnRootMismatch
+  seccompProfile:
+    type: RuntimeDefault
+securityContext:
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: true
+  capabilities:
+    drop: [ALL]
+
+# HTTP readiness checks SQLite. A TCP liveness check avoids restarting on a DB lock.
+startupProbe:
+  enabled: true
+  periodSeconds: 2
+  timeoutSeconds: 5
+  failureThreshold: 60
+readinessProbe:
+  enabled: true
+  periodSeconds: 10
+  timeoutSeconds: 5
+  failureThreshold: 3
+livenessProbe:
+  enabled: true
+  periodSeconds: 30
+  timeoutSeconds: 5
+  failureThreshold: 5
+terminationGracePeriodSeconds: 120
+revisionHistoryLimit: 3
+minReadySeconds: 0
+progressDeadlineSeconds: 600
+priorityClassName: ""
+runtimeClassName: ""
+nodeSelector: {}
+tolerations: []
+affinity: {}
+topologySpreadConstraints: []
+# Kubernetes-native extensions for the Studio pod only. Use secretKeyRef for secrets.
+extraEnv: []
+extraEnvFrom: []
+extraVolumes: []
+extraVolumeMounts: []
+initContainers: []
+extraContainers: []

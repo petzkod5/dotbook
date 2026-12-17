@@ -1,0 +1,40 @@
+{{- $v := .Values -}}
+{{- if not (regexMatch "^[a-z]([-a-z0-9]*[a-z0-9])?$" (include "dotbook.name" .)) -}}
+  {{- fail "Use a Service-compatible release name or fullnameOverride beginning with a letter." -}}
+{{- end -}}
+{{- if $v.ingress.enabled -}}
+  {{- if gt (len $v.host) 253 -}}{{- fail "host is too long" -}}{{- end -}}
+  {{- range $label := splitList "." $v.host -}}
+    {{- if not (regexMatch "^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$" $label) -}}
+      {{- fail "Set host to a DNS name without scheme, port or path." -}}
+    {{- end -}}
+  {{- end -}}
+{{- end -}}
+{{- if and $v.ingress.enabled (ne $v.ingress.provider "traefik") -}}
+  {{- if not $v.ingress.externalAuth -}}
+    {{- fail "Ingress and Gateway routes require upstream authentication and HTTPS. Configure the controller, then set ingress.externalAuth=true." -}}
+  {{- end -}}
+  {{- if and $v.networkPolicy.enabled (not $v.networkPolicy.ingressFrom) -}}
+    {{- fail "Specify networkPolicy.ingressFrom for your authenticated controller." -}}
+  {{- end -}}
+{{- end -}}
+{{- if and (not $v.storage.enabled) $v.storage.existingClaim -}}
+  {{- fail "A disabled data volume cannot use storage.existingClaim." -}}
+{{- end -}}
+{{- if $v.backup.enabled -}}
+  {{- if or (not $v.storage.enabled) (ne $v.storage.accessMode "ReadWriteOnce") -}}
+    {{- fail "Online snapshots require persistent ReadWriteOnce storage shared on one node." -}}
+  {{- end -}}
+  {{- if eq (include "dotbook.claim" .) (include "dotbook.backupClaim" .) -}}
+    {{- fail "Use different claims for the live database and snapshots." -}}
+  {{- end -}}
+{{- end -}}
+{{- if le (int $v.progressDeadlineSeconds) (int $v.minReadySeconds) -}}
+  {{- fail "progressDeadlineSeconds must exceed minReadySeconds." -}}
+{{- end -}}
+{{- if has ".." (splitList "/" $v.storage.subPath) -}}
+  {{- fail "storage.subPath cannot traverse the parent directory." -}}
+{{- end -}}
+{{- range $env := $v.extraEnv -}}
+  {{- if eq $env.name "DOTBOOK_DATA" -}}{{- fail "DOTBOOK_DATA is reserved for the data volume." -}}{{- end -}}
+{{- end -}}

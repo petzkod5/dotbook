@@ -1,0 +1,22 @@
+apiVersion: v1
+kind: Service
+metadata:
+  {{- include "dotbook.metadata" (dict "root" . "annotations" .Values.service.annotations) | nindent 2 }}
+spec:
+  type: ClusterIP
+  selector:
+    {{- include "dotbook.selector" . | nindent 4 }}
+    app.kubernetes.io/name: dotbook
+  {{- with .Values.service.ipFamilyPolicy }}
+  ipFamilyPolicy: {{ . }}
+  {{- end }}
+  {{- with .Values.service.ipFamilies }}
+  ipFamilies:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+  ports:
+    - name: http
+      port: {{ .Values.service.port }}
+      protocol: TCP
+      targetPort: http
+      appProtocol: http
