@@ -11,9 +11,9 @@ export DOTBOOK_CHART="$1"
 for config in examples/*.yaml; do
   helm template studio "$DOTBOOK_CHART" --namespace proof --values "$config" > "$work/$(basename "$config")"
 done
-python -m pytest -q tests/chart.py
+uv run --locked --isolated --only-group helm python -m pytest -q tests/chart.py
 if [ "${KUBECONFORM:-0}" = 1 ]; then
-  kubeconform -strict -summary -kubernetes-version "${KUBE_VERSION:-1.31.0}" \
+  kubeconform -strict -summary -kubernetes-version "${KUBE_VERSION:-1.37.0}" \
     -schema-location default \
     -schema-location 'https://raw.githubusercontent.com/datreeio/CRDs-catalog/main/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json' \
     "$work"/*.yaml

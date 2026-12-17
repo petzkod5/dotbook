@@ -85,6 +85,10 @@ def test_quality(name):
         original = crop(photo, page.edit, g.width / g.height, 800)
         detected = detect_faces(original)
         other = detect_faces(original.rotate(180)) if name == "Portrait" else []
+        if name == "Portrait":
+            # The astronaut's face center in this crop, in the original image coordinates.
+            cx, cy = 0.42 * original.width, 0.22 * original.height
+            assert any(x <= cx < x + w and y <= cy < y + h for x, y, w, h in detected)
         key = np.array([m.rgb for m in book.markers], np.uint8)[mosaic.indices]
         detail = key[
             round(y1 * g.rows) : round(y2 * g.rows), round(x1 * g.cols) : round(x2 * g.cols)

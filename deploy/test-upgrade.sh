@@ -4,7 +4,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 work=$(mktemp -d)
 export KUBECONFIG="$work/kubeconfig"
-cluster="dotbook-$(python -c 'import secrets; print(secrets.token_hex(6))')"
+cluster="dotbook-$(od -An -N6 -tx1 /dev/urandom | tr -d ' ')"
 cleanup() {
   kind delete cluster --name "$cluster"
   rm -rf "$work"
@@ -23,10 +23,10 @@ helm package deploy/dotbook -d "$work"
 # The old chart unconditionally creates Traefik resources. Only the CRDs are
 # needed here. Exercise the real app over pod loopback without an exposed port.
 curl -fsSL --retry 3 -o "$work/crds.yaml" \
-  https://raw.githubusercontent.com/traefik/traefik/v3.5.0/docs/content/reference/dynamic-configuration/kubernetes-crd-definition-v1.yml
-echo "77cb52154221904ceecaffd4af8f01ee2fa0f147b2ed5681a20a9bb718c16f9c  $work/crds.yaml" | sha256sum -c -
+  https://raw.githubusercontent.com/traefik/traefik/v3.8.2/docs/content/reference/dynamic-configuration/kubernetes-crd-definition-v1.yml
+echo "738e117f2ef0b8301c12eb05046515a7466c6d95bc46b1365f6801cfa39dbaeb  $work/crds.yaml" | sha256sum -c -
 kind create cluster --name "$cluster" --wait 120s \
-  --image kindest/node:v1.34.11@sha256:44e222ee2132dab25ff87301682f89eb82c7880ea3a1bf543bfe9708fd08d67d
+  --image kindest/node:v1.37.0@sha256:a1ed56cfb0e7b93589bdf97c8cd566405a265939e3620fc4f5de89adff580ae5
 kind load docker-image dotbook:test --name "$cluster"
 kubectl apply --server-side -f "$work/crds.yaml"
 kubectl wait --for=condition=Established crd/ingressroutes.traefik.io crd/middlewares.traefik.io

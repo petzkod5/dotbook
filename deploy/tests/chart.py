@@ -9,10 +9,8 @@ import pytest
 import yaml
 
 CHART = Path(os.environ["DOTBOOK_CHART"])
-BASE = {
-    "image": {"repository": "registry.test:5000/team/studio", "tag": "v2"},
-    "host": "studio.test",
-}
+IMAGE = {"repository": "registry.test:5000/team/studio", "tag": "v2"}
+BASE = {"image": IMAGE, "host": "studio.test"}
 
 
 def render(values=None, *, name="studio", error=False):
@@ -128,7 +126,7 @@ def test_operator_overrides():
     digest = "sha256:" + "e" * 64
     r = render(
         {
-            "image": {**BASE["image"], "digest": digest, "pullPolicy": "Always"},
+            "image": {**IMAGE, "digest": digest, "pullPolicy": "Always"},
             "imagePullSecrets": [{"name": "regcred"}],
             "podLabels": {"app.kubernetes.io/instance": "wrong", "team": "print"},
             "commonAnnotations": {"report": "5"},
@@ -154,10 +152,7 @@ def test_operator_overrides():
     assert not {k for k, n in r} & {"ServiceAccount", "PersistentVolumeClaim", "Middleware"}
     assert p["imagePullSecrets"] == [{"name": "regcred"}]
     c = p["containers"][0]
-    assert (
-        c["image"] == BASE["image"]["repository"] + "@" + digest
-        and c["imagePullPolicy"] == "Always"
-    )
+    assert c["image"] == IMAGE["repository"] + "@" + digest and c["imagePullPolicy"] == "Always"
     assert "livenessProbe" not in c and c["readinessProbe"]["timeoutSeconds"] == 12
     assert c["env"][1]["name"] == "TZ" and c["volumeMounts"][-1]["mountPath"] == "/custom"
     assert c["volumeMounts"][0]["subPath"] == "studio"

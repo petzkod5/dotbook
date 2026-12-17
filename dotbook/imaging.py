@@ -7,9 +7,10 @@ from io import BytesIO
 import cv2
 import numpy as np
 import pillow_heif
-from cv2.data import haarcascades
 from PIL import Image, ImageColor, ImageEnhance, ImageFilter, ImageOps
+from skimage import data
 from skimage.color import deltaE_ciede2000, rgb2lab
+from skimage.feature import Cascade
 
 from .layout import Grid, grid
 from .models import Book, Edit, Marker, Page, Subject
@@ -48,11 +49,29 @@ def decode(data: bytes) -> tuple[bytes, bytes]:
 
 
 def detect_faces(image: Image.Image) -> list[tuple[int, int, int, int]]:
-    gray = cv2.cvtColor(np.asarray(image), cv2.COLOR_RGB2GRAY)
-    detector = cv2.CascadeClassifier(haarcascades + "haarcascade_frontalface_default.xml")
+    small = image.copy()
+    small.thumbnail((384, 384))
+    side = min(small.size)
+    if side < 24:
+        return []
+    detector = Cascade(data.lbp_frontal_face_cascade_filename())
+    faces = detector.detect_multi_scale(
+        np.asarray(small),
+        scale_factor=1.15,
+        step_ratio=1.2,
+        min_size=(24, 24),
+        max_size=(side, side),
+        min_neighbor_number=7,
+    )
+    sx, sy = image.width / small.width, image.height / small.height
     return [
-        (int(x), int(y), int(w), int(h))
-        for x, y, w, h in detector.detectMultiScale(gray, 1.12, 5, minSize=(24, 24))
+        (
+            round(f["c"] * sx),
+            round(f["r"] * sy),
+            round(f["width"] * sx),
+            round(f["height"] * sy),
+        )
+        for f in faces
     ]
 
 

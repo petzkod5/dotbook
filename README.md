@@ -50,25 +50,23 @@ Numbers shrink to fit. Interior export rejects labels under 4 pt. Reduce density
 
 ## Development
 
-Use Python 3.12 and Node 24. Activate the virtual environment before Playwright so its temporary API server can import the dependencies.
+Install [uv](https://docs.astral.sh/uv/getting-started/installation/) (0.13.17 in CI), Node 26.15.0 and npm 12.2.3. Run these commands from the repository root. uv installs Python 3.15.3 from `.python-version` and creates `.venv`. The first sync compiles scikit-image, so install a C/C++ toolchain such as Xcode Command Line Tools on macOS or `build-essential` on Debian or Ubuntu. Docker includes the build tools in a separate stage.
 
 ```sh
-python3.12 -m venv .venv
-source .venv/bin/activate
-python -m pip install -r requirements-dev.txt
+uv sync --locked
 npm ci --prefix frontend
 npm run build --prefix frontend
-python -m uvicorn dotbook.api:create_app --factory --host 127.0.0.1 --port 8000
+uv run --locked uvicorn dotbook.api:create_app --factory --host 127.0.0.1 --port 8000
 ```
 
 For hot reload run `npm run dev --prefix frontend` in another terminal. Vite proxies the local API. After the initial install the application needs no Internet connection.
 
 ```sh
-ruff check
-ruff format --check
-mypy dotbook
-python -m pytest
-DOTBOOK_BENCH=1 python -m pytest -s tests/test_performance.py
+uv run --locked ruff check
+uv run --locked ruff format --check
+uv run --locked ty check
+uv run --locked python -m pytest
+DOTBOOK_BENCH=1 uv run --locked python -m pytest -s tests/test_performance.py
 cd frontend
 npm run lint
 npm run format
@@ -78,6 +76,10 @@ npx playwright install chromium
 npm run e2e
 ```
 
-Playwright uses a temporary SQLite directory and port 18739. Set `DOTBOOK_PROOFS` to an absolute directory outside Git for screenshots. The PDF tests check fonts, dimensions, cell positions, rendered pixels, marker correspondence and print margins. The [quality comparison](docs/quality.md) uses two photos included with scikit-image. The four bundled illustrations are original synthetic examples.
+Use `uv add` for runtime dependencies and `uv add --dev` for development tools. Commit the updated `pyproject.toml` and `uv.lock` together. For dependency upgrades run `uv lock --upgrade`, then sync and rerun the checks above. The PDF tests use the newest compatible PyMuPDF release. Its 2.x layout dependency needs an ONNX Runtime wheel for Python 3.15.
+
+The frontend uses the version in `.node-version` and the npm release in `frontend/package.json`. Run `npm run typecheck` in `frontend` to invoke TypeScript 7 via the `typescript-native` alias. ESLint's parser also needs the TypeScript 6 JavaScript API, which npm installs as a peer dependency. Commit `frontend/package-lock.json` with frontend dependency changes.
+
+Playwright starts its server through uv and uses a temporary SQLite directory and port 18739. Set `DOTBOOK_PROOFS` to an absolute directory outside Git for screenshots. The PDF tests check fonts, dimensions, cell positions, rendered pixels, marker correspondence and print margins. The [quality comparison](docs/quality.md) uses two photos included with scikit-image. The four bundled illustrations are original synthetic examples.
 
 [Roadmap](docs/roadmap.md) · [Project conventions](AGENTS.md)
