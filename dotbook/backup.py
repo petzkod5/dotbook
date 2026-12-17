@@ -11,8 +11,6 @@ from datetime import UTC, datetime
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from .models import Book
-
 
 def check(db: sqlite3.Connection) -> None:
     if (
@@ -20,11 +18,12 @@ def check(db: sqlite3.Connection) -> None:
         or db.execute("PRAGMA foreign_key_check").fetchone()
     ):
         raise ValueError("SQLite integrity or foreign key check failed.")
-    for key, manifest in db.execute("SELECT id, manifest FROM books"):
-        book = Book.model_validate_json(manifest)
-        photos = {row[0] for row in db.execute("SELECT id FROM photos WHERE book=?", (key,))}
-        if photos != book.photos:
-            raise ValueError("The project does not contain all referenced photos.")
+    row = db.execute(
+        "SELECT name FROM sqlite_master WHERE type='table' AND name='events'"
+    ).fetchone()
+    if row is None:
+        raise ValueError("Telemetry events table is missing.")
+    db.execute("SELECT count(*) FROM events").fetchone()
 
 
 def copy_database(source: Path, destination: Path) -> None:
@@ -70,7 +69,7 @@ def main() -> None:
     parser.add_argument("path", type=Path, nargs="?", help="Omit to use stdout or stdin")
     parser.add_argument("--keep", type=int, help="Snapshots to retain in the rotate directory")
     args = parser.parse_args()
-    database = Path(os.getenv("DOTBOOK_DATA", "data")) / "studio.sqlite3"
+    database = Path(os.getenv("DOTBOOK_DATA", "data")) / "telemetry.sqlite3"
     if args.action == "rotate":
         if not args.path or args.keep is None or args.keep < 1:
             parser.error("rotate requires a destination directory and --keep of at least 1.")

@@ -1,3 +1,4 @@
+from base64 import b64decode
 from pathlib import Path
 from unittest.mock import patch
 
@@ -61,7 +62,7 @@ def test_print_proof(tmp_path: Path) -> None:
     response = client.get("/api/print-proof.pdf")
     assert response.content == build_proof()
     assert response.headers["content-type"] == "application/pdf"
-    assert client.get("/api/books").json() == []
+    assert client.get("/api/health").json() == {"status": "ok"}
     with pymupdf.open(stream=response.content, filetype="pdf") as doc:
         assert len(doc) == 6
         for i, page in enumerate(doc):
@@ -142,23 +143,68 @@ def test_combined_duplex_and_extended_text(mode: Sides, count: int, length: int)
 
 def test_preflight_and_combined_photos(tmp_path: Path) -> None:
     client = TestClient(create_app(tmp_path))
-    project = client.post("/api/books?example=true").json()
-    path = "/api/books/" + project["id"]
-    book = project["book"]
-    book["print"]["front_photo"] = book["pages"][1]["photo"]
-    book["print"]["back_photo"] = book["pages"][2]["photo"]
-    client.put(path + "?revision=1", json=book).raise_for_status()
-    assert client.get(path + "/preflight?revision=1").status_code == 409
-    check = client.get(path + "/preflight?revision=2").json()
+    manifest = client.get("/api/examples").json()
+    raw_photos = [client.get(item["url"]).content for item in manifest["photos"]]
+    decoded = client.post(
+        "/api/decode",
+        files=[
+            ("files", (item["name"] + ".png", raw, "image/png"))
+            for item, raw in zip(manifest["photos"], raw_photos, strict=True)
+        ],
+    ).json()["photos"]
+    pages: list[Page] = []
+    working: dict[str, bytes] = {}
+    thumbs: dict[str, bytes] = {}
+    originals: dict[str, bytes] = {}
+    for item, raw, result in zip(manifest["photos"], raw_photos, decoded, strict=True):
+        pid = new_id()
+        pages.append(Page(photo=pid, name=item["name"]))
+        working[pid] = b64decode(result["working"])
+        thumbs[pid] = b64decode(result["thumb"])
+        originals[pid] = raw
+    book = Book(
+        title=manifest["title"],
+        pages=pages,
+        print=Print(front_photo=pages[1].photo, back_photo=pages[2].photo),
+    )
+    thumb_files = [("thumbs", (pid, blob, "image/jpeg")) for pid, blob in thumbs.items()]
+    check = client.post(
+        "/api/preflight",
+        data={"book": book.model_dump_json()},
+        files=thumb_files,
+    ).json()
     assert check["too_small"] == []
     assert check["minimum_font"] >= 4
     assert check["minimum_gap"] > 0
-    pdf = client.get(path + "/export/combined?revision=2")
+    export_files = [
+        *[("working", (pid, blob, "image/png")) for pid, blob in working.items()],
+        *thumb_files,
+        *[
+            ("originals", (pid, originals[pid], "image/png"))
+            for pid in (pages[1].photo, pages[2].photo)
+        ],
+    ]
+    pdf = client.post(
+        "/api/export/combined",
+        data={"book": book.model_dump_json()},
+        files=export_files,
+    )
+    assert pdf.status_code == 200
     with pymupdf.open(stream=pdf.content, filetype="pdf") as doc:
         assert len(doc) == 12
         assert doc[0].get_images()
         assert doc[-1].get_images()
-    book["pages"][-1]["edit"]["columns"] = 100
-    client.put(path + "?revision=2", json=book).raise_for_status()
-    assert client.get(path + "/preflight?revision=3").json()["too_small"] == [4]
-    assert client.get(path + "/export/combined?revision=3").status_code == 422
+    book.pages[-1].edit.columns = 100
+    assert client.post(
+        "/api/preflight",
+        data={"book": book.model_dump_json()},
+        files=thumb_files,
+    ).json()["too_small"] == [4]
+    assert (
+        client.post(
+            "/api/export/combined",
+            data={"book": book.model_dump_json()},
+            files=export_files,
+        ).status_code
+        == 422
+    )
