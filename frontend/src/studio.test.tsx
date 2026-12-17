@@ -1,22 +1,23 @@
 // @vitest-environment jsdom
-import { SubjectBox, inset } from "./SubjectBox";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { expect, it, vi } from "vitest";
-import { fireEvent, render } from "@testing-library/react";
-import { Slider, Toggle } from "./ui";
-import { Palette, parsePalette } from "./Palette";
+
 import { move, type Page } from "./model";
+import { Palette, parsePalette } from "./Palette";
+import { inset, SubjectBox } from "./SubjectBox";
+import { Slider, Toggle } from "./ui";
 
 it("exposes the actual grid and toggle values", () => {
   const adjust = vi.fn();
-  const view = render(
+  render(
     <>
       <Slider label="Columns" value={45} onChange={adjust} />
       <Toggle label="Dither" value={true} onChange={adjust} />
     </>,
   );
-  fireEvent.change(view.getByRole("slider"), { target: { value: "48" } });
+  fireEvent.change(screen.getByRole("slider"), { target: { value: "48" } });
   expect(adjust).toHaveBeenCalledWith(48);
-  fireEvent.click(view.getByRole("checkbox"));
+  fireEvent.click(screen.getByRole("checkbox"));
   expect(adjust).toHaveBeenCalledWith(false);
 });
 it("preserves CSV codes, commas, names and hex values across formats", () => {
@@ -31,12 +32,12 @@ it("preserves CSV codes, commas, names and hex values across formats", () => {
 it("edits a real marker without changing another number", () => {
   const apply = vi.fn();
   const colors = parsePalette("FFFFFF,000000");
-  const view = render(
-    <Palette markers={colors} apply={apply} close={vi.fn()} />,
-  );
-  fireEvent.change(view.getByLabelText("Code 02"), { target: { value: "N5" } });
-  fireEvent.change(view.getByLabelText("R 02"), { target: { value: "255" } });
-  fireEvent.click(view.getByText("Apply fixed palette"));
+  render(<Palette markers={colors} apply={apply} close={vi.fn()} />);
+  fireEvent.change(screen.getByLabelText("Code 02"), {
+    target: { value: "N5" },
+  });
+  fireEvent.change(screen.getByLabelText("R 02"), { target: { value: "255" } });
+  fireEvent.click(screen.getByText("Apply fixed palette"));
   expect(apply).toHaveBeenCalledWith([
     colors[0],
     { code: "N5", name: "", hex: "#FF0000" },
@@ -45,19 +46,19 @@ it("edits a real marker without changing another number", () => {
 it("reorders without mutating the undo snapshot", () => {
   const pages = [{ id: "a" }, { id: "b" }, { id: "c" }] as Page[];
   expect(move(pages, 0, 2).map((p) => p.id)).toEqual(["b", "c", "a"]);
-  expect(pages[0].id).toBe("a");
+  expect(pages[0]?.id).toBe("a");
 });
 
 it("constrains subject bounds and resets a selection", () => {
   const change = vi.fn();
-  const view = render(
-    <SubjectBox change={change} box={{ ...inset, left: 0.25 }} />,
-  );
-  fireEvent.change(view.getByLabelText("Box right"), {
+  render(<SubjectBox change={change} box={{ ...inset, left: 0.25 }} />);
+  fireEvent.change(screen.getByLabelText("Box right"), {
     target: { value: "27" },
   });
   expect(change).not.toHaveBeenCalled();
-  expect(view.getByRole("alert").textContent).toContain("Enclose the subject");
-  fireEvent.click(view.getByText("Reset selection"));
+  expect(screen.getByRole("alert").textContent).toContain(
+    "Enclose the subject",
+  );
+  fireEvent.click(screen.getByText("Reset selection"));
   expect(change).toHaveBeenCalledWith(inset);
 });

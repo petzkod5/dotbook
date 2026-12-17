@@ -5,7 +5,11 @@ from math import sqrt
 
 from reportlab.lib.pagesizes import A4, A5, letter
 
-from .models import Page, Print
+from .models import Page, Print, Side
+
+# Puzzle numbers below this size in points are unreadable and block export.
+MIN_FONT = 4
+MIN_ROWS = 2
 
 
 @dataclass(frozen=True)
@@ -26,7 +30,7 @@ class Sheet:
         return self.bottom - self.top
 
 
-def sheet(style: Print, reverse: bool = False) -> Sheet:
+def sheet(style: Print, *, reverse: bool = False) -> Sheet:
     dimensions = {
         "Letter": letter,
         "A4": A4,
@@ -35,9 +39,15 @@ def sheet(style: Print, reverse: bool = False) -> Sheet:
         "Custom": (72 * style.width, 72 * style.height),
     }
     w, h = sorted(dimensions[style.paper], reverse=style.landscape)
-    side: str = style.side
+    side = style.side
     if reverse:
-        side = {"left": "right", "right": "left", "top": "bottom", "bottom": "top"}[side]
+        opposite: dict[Side, Side] = {
+            "left": "right",
+            "right": "left",
+            "top": "bottom",
+            "bottom": "top",
+        }
+        side = opposite[side]
     left, t, r, b = (
         72 * (max(style.gutter, style.margin) if key == side else style.margin)
         for key in ("left", "top", "right", "bottom")
@@ -83,7 +93,7 @@ def grid(page: Page, style: Print, count: int) -> Grid:
         diameter = min(pitch * edit.size, pitch - style.outline - 0.1)
     step = pitch * (sqrt(3) / 2 if stagger else 1)
     rows = int((available - pitch) // step) + 1
-    if rows < 2:
+    if rows < MIN_ROWS:
         raise ValueError("Too little space for dots. Reduce margins or hide the legend.")
     font = min(
         style.font, (diameter - style.outline) * (0.51 if edit.shape == "hexagon" else 0.58)

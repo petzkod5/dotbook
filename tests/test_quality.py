@@ -4,6 +4,7 @@ import os
 from pathlib import Path
 
 import numpy as np
+import numpy.typing as npt
 import pymupdf
 import pytest
 from PIL import Image, ImageDraw
@@ -16,7 +17,7 @@ from dotbook.layout import sheet
 from dotbook.models import Book, Edit, Page, Print, Subject, new_id
 
 
-def fixtures():
+def fixtures() -> dict[str, Path]:
     packaged = Path(data.__file__).parent
     return {
         "Portrait": packaged / "astronaut.png",
@@ -25,7 +26,7 @@ def fixtures():
     }
 
 
-def test_local_subject():
+def test_local_subject() -> None:
     y, x = np.indices((240, 240))
     expected = ((x - 105) / 70) ** 2 + ((y - 130) / 85) ** 2 < 1
     image = np.where(
@@ -34,7 +35,7 @@ def test_local_subject():
     image[expected] = [242, 134, 50]
     source = encode(Image.fromarray(image))
 
-    def score(box):
+    def score(box: Subject | None) -> float:
         edit = Edit(background="#FFFFFF", subject=box, sharpness=1, contrast=1, saturation=1)
         actual = np.array(adjust(source, edit, 1, 240))
         assert np.array_equal(actual, np.array(adjust(source, edit, 1, 240)))
@@ -43,28 +44,29 @@ def test_local_subject():
 
     plain, isolated = score(None), score(Subject(left=0.1, top=0.1, right=0.8, bottom=0.95))
     print(f"Corner IoU {plain:.4f}, selected IoU {isolated:.4f}")
-    assert isolated > 0.98 and isolated > plain + 0.3
-    with pytest.raises(ValueError):
+    assert isolated > 0.98
+    assert isolated > plain + 0.3
+    with pytest.raises(ValueError, match="Leave some background"):
         Subject(left=0, top=0, right=1, bottom=1)
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="Select at least 5%"):
         Subject(top=0.9, bottom=0.2)
 
 
-def contrast(rgb):
+def contrast(rgb: npt.ArrayLike) -> float:
     light = rgb2lab(rgb)[..., 0]
-    return np.percentile(light, 95) - np.percentile(light, 5)
+    return float(np.percentile(light, 95) - np.percentile(light, 5))
 
 
-def rendered(page):
+def rendered(page: pymupdf.Page) -> Image.Image:
     pix = page.get_pixmap(matrix=pymupdf.Matrix(2, 2))
     return Image.frombytes("RGB", (pix.width, pix.height), pix.samples)
 
 
 @pytest.mark.parametrize("name", fixtures())
-def test_quality(name):
+def test_quality(name: str) -> None:
     source = fixtures()[name].read_bytes()
     photo, thumb = decode(source)
-    output = os.getenv("DOTBOOK_PROOFS")
+    output = os.getenv("DOTBOOK_PROOFS", "")
     # Fixed crop-relative regions around eyes or the sunlit ridge.
     x1, y1, x2, y2 = {
         "Portrait": (0.31, 0.15, 0.54, 0.24),
@@ -98,8 +100,9 @@ def test_quality(name):
             puzzle, answer = rendered(doc[0]), rendered(doc[1])
             area = sheet(book.print)
             left, top = area.left + (area.w - g.width) / 2, area.top + 26
+            right, bottom = left + g.width, top + g.height
             grid = puzzle.crop(
-                tuple(round(k * 2) for k in (left, top, left + g.width, top + g.height))
+                (round(left * 2), round(top * 2), round(right * 2), round(bottom * 2))
             )
             # Spatial variation over 4x4-cell blocks of printed ink, excluding legend and title.
             blocks = np.asarray(
@@ -112,8 +115,10 @@ def test_quality(name):
             mm,
             f"L* {contrast(np.asarray(original)):.0f}/{contrast(key):.0f} detail {contrast(detail):.0f} used {np.count_nonzero(counts)} top {counts.max() / counts.sum():.1%} ink {printed:.1f}/255 faces {detected} rotated {other}",
         )
-        assert contrast(key) > 25 and contrast(detail) > 10
-        assert np.count_nonzero(counts) >= 10 and printed < 10
+        assert contrast(key) > 25
+        assert contrast(detail) > 10
+        assert np.count_nonzero(counts) >= 10
+        assert printed < 10
         if output:
             for col, (label, img) in enumerate(
                 [("Source crop", original), ("Answer", answer), ("Numbered", puzzle)]

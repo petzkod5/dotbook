@@ -15,8 +15,8 @@ from reportlab.pdfbase.ttfonts import TTFont
 from reportlab.pdfgen.canvas import Canvas
 
 from .imaging import Cells, convert, palette
-from .layout import Sheet, sheet
-from .models import Book, Marker, Page
+from .layout import MIN_FONT, Sheet, sheet
+from .models import Book, Page, Shape
 
 # ReportLab creates this setting dynamically. Binary downloads need no ASCII85 wrapper.
 rl_config.useA85 = 0  # ty: ignore[missing-attribute]
@@ -25,6 +25,9 @@ for name, filename in [("StudioSans", "DejaVuSans.ttf"), ("Bold", "DejaVuSans-Bo
     pdfmetrics.registerFont(TTFont(name, str(fonts / filename)))
 
 INK = "#172932"
+# Points of artwork a cover needs below its title.
+MIN_COVER_ART = 50
+Photos = dict[str, bytes]
 
 
 def text(
@@ -33,9 +36,10 @@ def text(
     y: float,
     value: str,
     size: float = 10,
+    *,
     bold: bool = False,
     center: bool = False,
-):
+) -> None:
     name = "Bold" if bold else "StudioSans"
     value = normalize("NFC", value)
     widths = pdfmetrics.getFont(name).face.charWidths
@@ -49,7 +53,7 @@ def text(
 
 
 def paragraph(
-    c: Canvas, box: Sheet, value: str, y: float, size: float = 13, bold: bool = False
+    c: Canvas, box: Sheet, value: str, y: float, size: float = 13, *, bold: bool = False
 ) -> float:
     for line in normalize("NFC", value).splitlines():
         for chunk in wrap(line, max(1, int(box.w / (size * 0.75)))) or [""]:
@@ -60,11 +64,11 @@ def paragraph(
                 raise ValueError(
                     "Text is too long for this sheet. Shorten it or choose a larger page."
                 )
-            text(c, box.left + box.w / 2, y, chunk, size, bold, True)
+            text(c, box.left + box.w / 2, y, chunk, size, bold=bold, center=True)
     return y
 
 
-def cell(c: Canvas, shape: str, x: float, y: float, r: float, fill: bool):
+def cell(c: Canvas, shape: Shape, x: float, y: float, r: float, *, fill: bool) -> None:
     stroke = int(not fill)
     if shape == "square":
         c.rect(x - r, y - r, r * 2, r * 2, stroke=stroke, fill=int(fill))
@@ -79,100 +83,7 @@ def cell(c: Canvas, shape: str, x: float, y: float, r: float, fill: bool):
         c.circle(x, y, r, stroke=stroke, fill=int(fill))
 
 
-def draw_cells(
-    c: Canvas,
-    page: Page,
-    mosaic: Cells,
-    markers: list[Marker],
-    page_height: float,
-    *,
-    filled: bool,
-):
-    g = mosaic.grid
-    radius = g.diameter / 2
-    pad = radius + 2
-    forms = []
-    for i, marker in enumerate(markers):
-        # The marker table and ink settings are constant within this PDF.
-        name = f"cell-{int(filled)}-{page.edit.shape}-{g.diameter}-{g.font}-{i}"
-        forms.append(name)
-        if c.hasForm(name):
-            continue
-        c.beginForm(name, -pad, -pad, pad, pad)
-        # ReportLab includes the top-down page transform inside every form as well.
-        c.transform(1, 0, 0, -1, 0, page_height)
-        if filled:
-            c.setFillColor(HexColor(marker.hex))
-        cell(c, page.edit.shape, 0, 0, radius, filled)
-        if not filled:
-            c.setFont("StudioSans", g.font)
-            c.drawCentredString(0, g.font * 0.36, f"{i + 1:02}")
-        c.endForm()
-
-    for row, indices in enumerate(mosaic.indices):
-        for col, index in enumerate(indices):
-            x, y = g.center(col, row)
-            # Isolate each translation to prevent rounding drift across the row.
-            c.addLiteral(f"q 1 0 0 1 {x:.6f} {y:.6f} cm")
-            c.doForm(forms[index])
-            c.addLiteral("Q")
-
-
-def artwork(
-    c: Canvas,
-    page: Page,
-    mosaic: Cells,
-    markers: list[Marker],
-    x: float,
-    y: float,
-    w: float,
-    h: float,
-    page_height: float,
-):
-    g = mosaic.grid
-    scale = min(w / g.width, h / g.height)
-    c.saveState()
-    c.translate(x + (w - scale * g.width) / 2, y + (h - scale * g.height) / 2)
-    c.scale(scale, scale)
-    draw_cells(c, page, mosaic, markers, page_height, filled=True)
-    c.restoreState()
-
-
-def puzzle(
-    c: Canvas,
-    area: Sheet,
-    page: Page,
-    number: int,
-    mosaic: Cells,
-    markers: list[Marker],
-    book: Book,
-    page_height: float,
-):
-    g = mosaic.grid
-    if g.font < 4:
-        raise ValueError(
-            f"Page {number} has numbers below 4 pt. Reduce dots across or increase dot size."
-        )
-    text(c, area.left, area.top + 13, f"MYSTERY   /   {number:02}", 11, True)
-    c.setLineWidth(book.print.outline)
-    c.setLineJoin(1)
-    c.setStrokeGray(0.62)
-    c.setFillGray(1 - book.print.opacity)
-    c.saveState()
-    c.translate(area.left + (area.w - g.width) / 2, area.top + 26)
-    draw_cells(c, page, mosaic, markers, page_height, filled=False)
-    c.restoreState()
-    if page.legend:
-        c.setLineWidth(0.4)
-        for i, m in enumerate(markers):
-            x = area.left + 1 + (i % g.legend_cols) * area.w / g.legend_cols
-            y = area.top + 26 + g.height + 17 + 17 * (i // g.legend_cols)
-            c.setFillColor(HexColor(m.hex))
-            c.circle(x + 5, y, 5, stroke=1, fill=1)
-            text(c, x + 13, y + 3, f"{i + 1:02}", 8)
-
-
-def photo_cover(c: Canvas, blob: bytes, area: Sheet, top: float):
+def photo_cover(c: Canvas, blob: bytes, area: Sheet, top: float) -> None:
     # Embed only the oriented pixel data, never the original EXIF or GPS metadata.
     with Image.open(BytesIO(blob)) as src:
         image = ImageOps.exif_transpose(src)
@@ -187,140 +98,225 @@ def photo_cover(c: Canvas, blob: bytes, area: Sheet, top: float):
         c.restoreState()
 
 
+class Compositor:
+    """Draws one book's sheets in print order with a single shared marker table."""
+
+    def __init__(
+        self, book: Book, photos: Photos, *, originals: Photos | None, combined: bool
+    ) -> None:
+        self.book = book
+        self.style = book.print
+        self.photos = photos
+        self.originals = originals or {}
+        self.combined = combined
+        self.markers = palette(book, photos)
+        self.rendered: dict[str, Cells] = {}
+        self.trim = sheet(self.style)
+        self.bleed = self.style.bleed * 72
+        size = (self.trim.width + self.bleed * 2, self.trim.height + self.bleed * 2)
+        self.page_height = size[1]
+        self.output = BytesIO()
+        self.c = Canvas(
+            self.output,
+            pagesize=size,
+            bottomup=0,
+            invariant=1,
+            pageCompression=1,
+            initialFontName="StudioSans",
+            trimBox=(self.bleed, self.bleed, size[0] - self.bleed, size[1] - self.bleed),
+            bleedBox=(0, 0, *size),
+        )
+        self.c.setTitle(book.title)
+        self.c.setSubject(f"{self.style.binding} / {self.style.side} / {self.style.sides}")
+
+    def begin(self, *, back: bool = False) -> Sheet:
+        self.c.translate(self.bleed, self.bleed)
+        mirrored = self.style.sides == "double" and self.c.getPageNumber() % 2 == 0
+        return sheet(self.style, reverse=back or mirrored)
+
+    def finish(self) -> None:
+        self.c.showPage()
+        if self.style.sides == "blanks" or (self.combined and self.style.sides == "single"):
+            self.c.showPage()
+
+    def render(self, page: Page) -> Cells:
+        if page.id not in self.rendered:
+            mosaic = convert(page, self.book, self.markers, self.photos[page.photo])
+            # Keep only the cells for keys and covers, never the processed photo.
+            self.rendered[page.id] = Cells(mosaic.grid, mosaic.indices)
+        return self.rendered[page.id]
+
+    def draw_cells(self, page: Page, mosaic: Cells, *, filled: bool) -> None:
+        c = self.c
+        g = mosaic.grid
+        radius = g.diameter / 2
+        pad = radius + 2
+        forms = []
+        for i, marker in enumerate(self.markers):
+            # The marker table and ink settings are constant within this PDF.
+            name = f"cell-{int(filled)}-{page.edit.shape}-{g.diameter}-{g.font}-{i}"
+            forms.append(name)
+            if c.hasForm(name):
+                continue
+            c.beginForm(name, -pad, -pad, pad, pad)
+            # ReportLab includes the top-down page transform inside every form as well.
+            c.transform(1, 0, 0, -1, 0, self.page_height)
+            if filled:
+                c.setFillColor(HexColor(marker.hex))
+            cell(c, page.edit.shape, 0, 0, radius, fill=filled)
+            if not filled:
+                c.setFont("StudioSans", g.font)
+                c.drawCentredString(0, g.font * 0.36, f"{i + 1:02}")
+            c.endForm()
+
+        for row, indices in enumerate(mosaic.indices):
+            for col, index in enumerate(indices):
+                x, y = g.center(col, row)
+                # Isolate each translation to prevent rounding drift across the row.
+                c.addLiteral(f"q 1 0 0 1 {x:.6f} {y:.6f} cm")
+                c.doForm(forms[index])
+                c.addLiteral("Q")
+
+    def artwork(self, page: Page, x: float, y: float, w: float, h: float) -> None:
+        mosaic = self.render(page)
+        g = mosaic.grid
+        scale = min(w / g.width, h / g.height)
+        self.c.saveState()
+        self.c.translate(x + (w - scale * g.width) / 2, y + (h - scale * g.height) / 2)
+        self.c.scale(scale, scale)
+        self.draw_cells(page, mosaic, filled=True)
+        self.c.restoreState()
+
+    def cover(self, *, back: bool) -> None:
+        page = self.book.pages[-1] if back else self.book.pages[0]
+        area = self.begin(back=back)
+        title = self.style.back if back else self.book.title
+        y = paragraph(self.c, area, title, area.top, 12 if back else 22, bold=not back) + 15
+        if area.bottom - y < MIN_COVER_ART:
+            raise ValueError("Shorten the cover text or enlarge the sheet.")
+        photo = self.style.back_photo if back else self.style.front_photo
+        if photo is not None:
+            if photo not in self.originals:
+                raise ValueError("Cover photograph is missing.")
+            photo_cover(self.c, self.originals[photo], area, y)
+        else:
+            self.artwork(page, area.left, y, area.w, area.bottom - y)
+        self.c.showPage()
+
+    def dedication(self) -> None:
+        area = self.begin()
+        paragraph(self.c, area, self.style.dedication, area.top + area.h * 0.15, 14)
+        self.finish()
+
+    def instructions(self) -> None:
+        area = self.begin()
+        y = paragraph(self.c, area, "How to color", area.top, 16, bold=True)
+        paragraph(
+            self.c,
+            area,
+            "Match each number to its swatch. Test the pens on this paper. Slide a spare sheet underneath. Fill each dot, one color at a time. Step back to see the picture.",
+            y + 8,
+            10,
+        )
+        self.finish()
+
+    def reference(self) -> None:
+        per_sheet = int((self.trim.h - 28) // 22)
+        for start in range(0, len(self.markers), per_sheet):
+            area = self.begin()
+            text(self.c, area.left, area.top + 14, "Marker reference", 13, bold=True)
+            for i, m in enumerate(self.markers[start : start + per_sheet]):
+                y = area.top + 38 + i * 22
+                self.c.setFillColor(HexColor(m.hex))
+                self.c.setStrokeGray(0.6)
+                self.c.rect(area.left + 1, y - 9, 13, 13, fill=1)
+                label = f"{i + start + 1:02}   {m.code}   {m.name}   {m.hex}"
+                if pdfmetrics.stringWidth(label, "StudioSans", 8) > area.w - 21:
+                    raise ValueError(
+                        "Shorten the marker name or choose a wider reference sheet."
+                    )
+                text(self.c, area.left + 20, y, label, 8)
+            self.finish()
+
+    def puzzle(self, number: int, page: Page) -> None:
+        area = self.begin()
+        mosaic = self.render(page)
+        g = mosaic.grid
+        if g.font < MIN_FONT:
+            raise ValueError(
+                f"Page {number} has numbers below 4 pt. Reduce dots across or increase dot size."
+            )
+        text(self.c, area.left, area.top + 13, f"MYSTERY   /   {number:02}", 11, bold=True)
+        self.c.setLineWidth(self.style.outline)
+        self.c.setLineJoin(1)
+        self.c.setStrokeGray(0.62)
+        self.c.setFillGray(1 - self.style.opacity)
+        self.c.saveState()
+        self.c.translate(area.left + (area.w - g.width) / 2, area.top + 26)
+        self.draw_cells(page, mosaic, filled=False)
+        self.c.restoreState()
+        if page.legend:
+            self.c.setLineWidth(0.4)
+            for i, m in enumerate(self.markers):
+                x = area.left + 1 + (i % g.legend_cols) * area.w / g.legend_cols
+                y = area.top + 26 + g.height + 17 + 17 * (i // g.legend_cols)
+                self.c.setFillColor(HexColor(m.hex))
+                self.c.circle(x + 5, y, 5, stroke=1, fill=1)
+                text(self.c, x + 13, y + 3, f"{i + 1:02}", 8)
+        self.finish()
+
+    def answers(self) -> None:
+        count = self.style.answers
+        side = int(count**0.5)
+        for start in range(0, len(self.book.pages), count):
+            area = self.begin()
+            w, h = area.w / side, area.h / side
+            for i, page in enumerate(self.book.pages[start : start + count]):
+                x, y = area.left + (i % side) * w, area.top + (i // side) * h
+                text(self.c, x, y + 10, f"Key {start + i + 1:02}", min(9, w / 6), bold=True)
+                self.artwork(page, x + 2, y + 15, w - 4, h - 18)
+            self.finish()
+
+    def interior(self) -> None:
+        if self.combined:
+            self.cover(back=False)
+            self.c.showPage()  # Inside front cover
+        if self.style.dedication:
+            self.dedication()
+        if self.style.instructions:
+            self.instructions()
+        custom = any(m.code != f"{i:02}" or m.name for i, m in enumerate(self.markers, 1))
+        if self.style.reference or custom:
+            self.reference()
+        for number, page in enumerate(self.book.pages, 1):
+            self.puzzle(number, page)
+        if self.style.answers:
+            self.answers()
+        if self.combined:
+            if self.c.getPageNumber() % 2 == 0:
+                self.c.showPage()  # Complete an odd duplex interior.
+            self.c.showPage()  # Inside back cover
+            self.cover(back=True)
+
+    def save(self) -> bytes:
+        self.c.save()
+        return self.output.getvalue()
+
+
 def build_pdf(
     book: Book,
-    photos: dict[str, bytes],
-    covers: bool = False,
+    photos: Photos,
     *,
-    originals: dict[str, bytes] | None = None,
+    covers: bool = False,
+    originals: Photos | None = None,
     combined: bool = False,
 ) -> bytes:
     if not book.pages:
         raise ValueError("Add at least one photo.")
-    markers = palette(book, photos)
-    style = book.print
-    trim = sheet(style)
-    bleed = style.bleed * 72
-    size = (trim.width + bleed * 2, trim.height + bleed * 2)
-    output = BytesIO()
-    c = Canvas(
-        output,
-        pagesize=size,
-        bottomup=0,
-        invariant=1,
-        pageCompression=1,
-        initialFontName="StudioSans",
-        trimBox=(bleed, bleed, size[0] - bleed, size[1] - bleed),
-        bleedBox=(0, 0, *size),
-    )
-    c.setTitle(book.title)
-    c.setSubject(f"{style.binding} / {style.side} / {style.sides}")
-
-    def begin(back: bool = False) -> Sheet:
-        c.translate(bleed, bleed)
-        return sheet(style, back or (style.sides == "double" and c.getPageNumber() % 2 == 0))
-
-    def finish():
-        c.showPage()
-        if style.sides == "blanks" or (combined and style.sides == "single"):
-            c.showPage()
-
-    rendered: dict[str, Cells] = {}
-
-    def render(page: Page) -> Cells:
-        if page.id not in rendered:
-            mosaic = convert(page, book, markers, photos[page.photo])
-            # Keep only the cells for keys and covers, never the processed photo.
-            rendered[page.id] = Cells(mosaic.grid, mosaic.indices)
-        return rendered[page.id]
-
-    def cover(back: bool):
-        page = book.pages[-1] if back else book.pages[0]
-        area = begin(back)
-        y = (
-            paragraph(
-                c,
-                area,
-                style.back if back else book.title,
-                area.top,
-                12 if back else 22,
-                not back,
-            )
-            + 15
-        )
-        if area.bottom - y < 50:
-            raise ValueError("Shorten the cover text or enlarge the sheet.")
-        photo = style.back_photo if back else style.front_photo
-        if photo:
-            if not originals or photo not in originals:
-                raise ValueError("Cover photograph is missing.")
-            photo_cover(c, originals[photo], area, y)
-        else:
-            artwork(
-                c, page, render(page), markers, area.left, y, area.w, area.bottom - y, size[1]
-            )
-        c.showPage()
-
+    pdf = Compositor(book, photos, originals=originals, combined=combined)
     if covers:
-        cover(False)
-        cover(True)
+        pdf.cover(back=False)
+        pdf.cover(back=True)
     else:
-        if combined:
-            cover(False)
-            c.showPage()  # Inside front cover
-        if style.dedication:
-            area = begin()
-            paragraph(c, area, style.dedication, area.top + area.h * 0.15, 14)
-            finish()
-        if style.instructions:
-            area = begin()
-            y = paragraph(c, area, "How to color", area.top, 16, True)
-            paragraph(
-                c,
-                area,
-                "Match each number to its swatch. Test the pens on this paper. Slide a spare sheet underneath. Fill each dot, one color at a time. Step back to see the picture.",
-                y + 8,
-                10,
-            )
-            finish()
-        if style.reference or any(
-            m.code != f"{i:02}" or m.name for i, m in enumerate(markers, 1)
-        ):
-            per_sheet = int((trim.h - 28) // 22)
-            for start in range(0, len(markers), per_sheet):
-                area = begin()
-                text(c, area.left, area.top + 14, "Marker reference", 13, True)
-                for i, m in enumerate(markers[start : start + per_sheet]):
-                    y = area.top + 38 + i * 22
-                    c.setFillColor(HexColor(m.hex))
-                    c.setStrokeGray(0.6)
-                    c.rect(area.left + 1, y - 9, 13, 13, fill=1)
-                    label = f"{i + start + 1:02}   {m.code}   {m.name}   {m.hex}"
-                    if pdfmetrics.stringWidth(label, "StudioSans", 8) > area.w - 21:
-                        raise ValueError(
-                            "Shorten the marker name or choose a wider reference sheet."
-                        )
-                    text(c, area.left + 20, y, label, 8)
-                finish()
-        for number, page in enumerate(book.pages, 1):
-            puzzle(c, begin(), page, number, render(page), markers, book, size[1])
-            finish()
-        if style.answers:
-            side = int(style.answers**0.5)
-            for start in range(0, len(book.pages), style.answers):
-                area = begin()
-                w, h = area.w / side, area.h / side
-                for i, page in enumerate(book.pages[start : start + style.answers]):
-                    x, y = area.left + (i % side) * w, area.top + (i // side) * h
-                    text(c, x, y + 10, f"Key {start + i + 1:02}", min(9, w / 6), True)
-                    artwork(
-                        c, page, render(page), markers, x + 2, y + 15, w - 4, h - 18, size[1]
-                    )
-                finish()
-        if combined:
-            if c.getPageNumber() % 2 == 0:
-                c.showPage()  # Complete an odd duplex interior.
-            c.showPage()  # Inside back cover
-            cover(True)
-    c.save()
-    return output.getvalue()
+        pdf.interior()
+    return pdf.save()

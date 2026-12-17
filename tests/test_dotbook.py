@@ -1,26 +1,35 @@
 from io import BytesIO
+from typing import TypedDict, Unpack
 
 import numpy as np
 import pymupdf
 import pytest
 from PIL import Image, ImageDraw
+from pydantic import ValidationError
+from skimage.data import chelsea
 
 from dotbook.document import build_pdf
 from dotbook.imaging import _auto_colors, adjust, convert, decode, encode, match, palette
 from dotbook.layout import grid, sheet
-from dotbook.models import Book, Edit, Marker, Page, Print, new_id
+from dotbook.models import Book, Edit, Marker, Page, Paper, Print, Shape, Side, new_id
 
 
-def solid(color, fmt="PNG"):
+def solid(color: str, fmt: str = "PNG") -> bytes:
     return encode(Image.new("RGB", (40, 60), color), fmt)
 
 
-def project(**kwargs):
+class BookFields(TypedDict, total=False):
+    colors: int
+    markers: list[Marker]
+    print: Print
+
+
+def project(**fields: Unpack[BookFields]) -> tuple[Book, Page]:
     page = Page(photo=new_id(), name="Secret")
-    return Book(pages=[page], **kwargs), page
+    return Book(pages=[page], **fields), page
 
 
-def test_marker_palette_and_solid_color():
+def test_marker_palette_and_solid_color() -> None:
     markers = [
         Marker(code=str(i), hex=h) for i, h in enumerate(["#FFFFFF", "#FF0000", "#000000"])
     ]
@@ -37,13 +46,13 @@ def test_marker_palette_and_solid_color():
         ).item()
         == 1
     )
-    with pytest.raises(ValueError):
+    with pytest.raises(ValidationError, match="String should match pattern"):
         Marker(code="R", hex="not a color")
-    with pytest.raises(ValueError):
+    with pytest.raises(ValidationError, match="Each marker needs a unique code"):
         Book(markers=[markers[0], markers[0]])
 
 
-def test_shared_palette():
+def test_shared_palette() -> None:
     book, page = project(colors=2)
     page2 = Page(photo=new_id(), name="Blue")
     book.pages.append(page2)
@@ -59,7 +68,7 @@ def test_shared_palette():
         )
 
 
-def test_auto_palette_reuses_samples_and_returns_fresh_markers():
+def test_auto_palette_reuses_samples_and_returns_fresh_markers() -> None:
     book, page = project(colors=2)
     other = Page(photo=new_id(), name="Second")
     book.pages.append(other)
@@ -88,13 +97,13 @@ def test_auto_palette_reuses_samples_and_returns_fresh_markers():
 
 
 @pytest.mark.parametrize("fmt", ["HEIF", "JPEG", "PNG", "WEBP"])
-def test_formats(fmt):
+def test_formats(fmt: str) -> None:
     working, _ = decode(solid("red", fmt))
     with Image.open(BytesIO(working)) as image:
         assert np.asarray(image)[0, 0, 0] > 235
 
 
-def test_orientation_background_and_crop():
+def test_orientation_background_and_crop() -> None:
     photo = Image.new("RGB", (100, 40), "white")
     exif = Image.Exif()
     exif[274] = 6
@@ -106,12 +115,12 @@ def test_orientation_background_and_crop():
     assert adjust(encode(photo), Edit(x=1), 1).getpixel((100, 100)) == (255, 255, 255)
     edited = adjust(solid("white"), Edit(background="#000000", faces=True, simplify=0.5), 1)
     assert edited.getbbox() is None
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="Use a valid JPEG"):
         decode(b"bad file")
 
 
 @pytest.mark.parametrize("shape", ["circle", "square", "staggered", "hexagon"])
-def test_layout_and_determinism(shape):
+def test_layout_and_determinism(shape: Shape) -> None:
     book, page = project()
     page.edit = Edit(shape=shape, columns=36, dither=True)
     photo = encode(Image.linear_gradient("L").convert("RGB"))
@@ -124,11 +133,12 @@ def test_layout_and_determinism(shape):
         for col in range(g.cols):
             x, y = g.center(col, row)
             r = (g.diameter + book.print.outline) / 2
-            assert r <= x <= g.width - r and r <= y <= g.height - r
+            assert r <= x <= g.width - r
+            assert r <= y <= g.height - r
     assert build_pdf(book, photos) == build_pdf(book, photos)
 
 
-def test_pdf_and_validation():
+def test_pdf_and_validation() -> None:
     original = encode(Image.new("RGBA", (10, 10), (0, 0, 0, 0)))
     book, page = project(print=Print(answers=1))
     photos = {page.photo: decode(original)[0]}
@@ -138,12 +148,13 @@ def test_pdf_and_validation():
     raw = build_pdf(book, photos)
     assert raw.startswith(b"%PDF-")
     with pymupdf.open(stream=raw, filetype="pdf") as doc:
-        assert len(doc) == 2 and doc[0].rect == pymupdf.Rect(0, 0, 612, 792)
+        assert len(doc) == 2
+        assert doc[0].rect == pymupdf.Rect(0, 0, 612, 792)
         assert doc[0].get_images() == []
         assert all(doc.extract_font(f[0])[3] for f in doc[0].get_fonts())
         assert "Secret" not in doc[0].get_text()
         assert "Key 01" in doc[1].get_text()
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="Add at least one photo"):
         build_pdf(Book(), {})
     page.edit.columns = 100
     with pytest.raises(ValueError, match="below 4 pt"):
@@ -152,7 +163,7 @@ def test_pdf_and_validation():
 
 @pytest.mark.parametrize("paper", ["Letter", "A4", "A5", "8 × 8", "Custom"])
 @pytest.mark.parametrize("side", ["left", "right", "top", "bottom"])
-def test_rendered_safe_area(paper, side):
+def test_rendered_safe_area(paper: Paper, side: Side) -> None:
     style = Print(
         paper=paper,
         side=side,
@@ -169,7 +180,7 @@ def test_rendered_safe_area(paper, side):
     book.pages.append(Page(photo=p.photo, name="Reverse", edit=p.edit))
     with pymupdf.open(stream=build_pdf(book, {p.photo: solid("black")}), filetype="pdf") as doc:
         for i, page in enumerate(doc):
-            area = sheet(style, bool(i))
+            area = sheet(style, reverse=bool(i))
             assert page.trimbox.width == pytest.approx(area.width, abs=0.01)
             assert page.trimbox.height == pytest.approx(area.height, abs=0.01)
             assert page.rect.width == pytest.approx(area.width + 18, abs=0.01)
@@ -183,7 +194,7 @@ def test_rendered_safe_area(paper, side):
                 assert safe.contains(pymupdf.Rect(word[:4]))
 
 
-def test_front_matter_and_blanks():
+def test_front_matter_and_blanks() -> None:
     book, p = project(
         print=Print(
             instructions=True, dedication="To you", reference=True, sides="blanks", answers=4
@@ -191,7 +202,7 @@ def test_front_matter_and_blanks():
     )
     photos = {p.photo: solid("red")}
     for covers, length in [(False, 10), (True, 2)]:
-        with pymupdf.open(stream=build_pdf(book, photos, covers), filetype="pdf") as doc:
+        with pymupdf.open(stream=build_pdf(book, photos, covers=covers), filetype="pdf") as doc:
             assert len(doc) == length
             if not covers:
                 assert all(
@@ -199,7 +210,7 @@ def test_front_matter_and_blanks():
                 )
 
 
-def test_fixed_marker_fit_and_rendered_alignment():
+def test_fixed_marker_fit_and_rendered_alignment() -> None:
     book, p = project()
     p.edit = Edit(shape="staggered", physical=True, diameter_mm=4.2, gap_mm=0.8)
     g = grid(p, book.print, 1)
@@ -215,10 +226,8 @@ def test_fixed_marker_fit_and_rendered_alignment():
         assert circles[g.cols]["rect"].x0 - first.x0 == pytest.approx(g.pitch / 2, abs=0.001)
 
 
-def test_cat_eyes_and_rendered_reveal():
+def test_cat_eyes_and_rendered_reveal() -> None:
     # Chelsea, Stefan van der Walt, CC0. This fixture is bundled with scikit-image.
-    from skimage.data import chelsea
-
     book, p = project(print=Print(answers=1))
     working, thumb = decode(encode(Image.fromarray(chelsea())))
     book.markers = palette(book, {p.photo: thumb})

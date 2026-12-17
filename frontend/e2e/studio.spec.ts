@@ -1,21 +1,32 @@
-import { test, expect, type Page } from "@playwright/test";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
+
+import { expect, type Locator, type Page, test } from "@playwright/test";
 const button = (p: Page, name: string) =>
   p.getByRole("button", { name, exact: true });
 const example = path.resolve("../dotbook/examples/Alpine Glow.png");
 async function capture(page: Page, name: string) {
-  if (process.env.DOTBOOK_PROOFS)
+  const proofs = process.env["DOTBOOK_PROOFS"];
+  if (proofs) {
     await page.screenshot({
-      path: path.join(process.env.DOTBOOK_PROOFS, name + ".png"),
+      path: path.join(proofs, `${name}.png`),
       animations: "disabled",
     });
+  }
+}
+async function box(locator: Locator) {
+  const bounds = await locator.boundingBox();
+  if (!bounds) {
+    throw new Error("The element is not visible.");
+  }
+  return bounds;
 }
 async function start(page: Page) {
   await page.goto("/");
   await expect(page.getByRole("img", { name: "Colored mosaic" })).toBeVisible();
   await page.evaluate(() => document.fonts.ready);
 }
+
 test("inspect the example, switch modes and check tablet controls", async ({
   page,
 }) => {
@@ -28,11 +39,11 @@ test("inspect the example, switch modes and check tablet controls", async ({
   await page
     .locator(".original")
     .evaluate((node: HTMLImageElement) => node.decode());
-  const bounds = await page.locator(".workspace").boundingBox();
+  const bounds = await box(page.locator(".workspace"));
   for (const el of await page.locator(".paper").all()) {
-    const box = await el.boundingBox();
-    expect(box!.x).toBeGreaterThan(bounds!.x);
-    expect(box!.x + box!.width).toBeLessThan(bounds!.x + bounds!.width);
+    const paper = await box(el);
+    expect(paper.x).toBeGreaterThan(bounds.x);
+    expect(paper.x + paper.width).toBeLessThan(bounds.x + bounds.width);
   }
   await capture(page, "compare");
   await button(page, "Puzzle").click();
@@ -57,6 +68,7 @@ test("inspect the example, switch modes and check tablet controls", async ({
   await expect(button(page, "Edit palette")).toBeVisible();
   expect(errors).toEqual([]);
 });
+
 test("load the adjusted PNG only for the selected page and revision", async ({
   page,
 }) => {
@@ -64,42 +76,50 @@ test("load the adjusted PNG only for the selected page and revision", async ({
   const requests: URL[] = [];
   page.on("request", (request) => {
     const url = new URL(request.url());
-    if (url.pathname.includes("/preview/")) requests.push(url);
+    if (url.pathname.includes("/preview/")) {
+      requests.push(url);
+    }
   });
   await start(page);
-  for (const mode of ["Original", "Compare", "Puzzle"])
+  for (const mode of ["Original", "Compare", "Puzzle"]) {
     await button(page, mode).click();
-  await expect(page.getByLabel("Numbered puzzle")).toBeVisible();
+  }
+  await expect(
+    page.getByRole("img", { name: "Numbered puzzle" }),
+  ).toBeVisible();
   expect(requests.map((url) => url.searchParams.get("processed"))).toEqual([
     "false",
   ]);
 
-  const adjusted = page.getByAltText("Adjusted photo");
+  const adjusted = page.getByRole("img", { name: "Adjusted preview" });
   await button(page, "Adjusted").click();
   await expect(adjusted).toHaveAttribute("src", /^data:image\/png;base64,/);
-  const first = await adjusted.getAttribute("src");
+  const first = await adjusted.evaluate((image: HTMLImageElement) => image.src);
   await button(page, "Mosaic").first().click();
   await button(page, "Adjusted").click();
-  await expect(adjusted).toHaveAttribute("src", first!);
+  await expect(adjusted).toHaveAttribute("src", first);
   expect(requests).toHaveLength(2);
 
   await button(page, "The Red Fox Page 02").click();
   await expect(adjusted).toHaveAttribute("src", /^data:image\/png;base64,/);
-  await expect(adjusted).not.toHaveAttribute("src", first!);
-  const second = await adjusted.getAttribute("src");
+  await expect(adjusted).not.toHaveAttribute("src", first);
+  const second = await adjusted.evaluate(
+    (image: HTMLImageElement) => image.src,
+  );
   await button(page, "Photo").click();
   await page.getByRole("slider", { name: "Crop zoom" }).press("ArrowRight");
-  await expect(adjusted).not.toHaveAttribute("src", second!);
+  await expect(adjusted).not.toHaveAttribute("src", second);
   await adjusted.evaluate((image: HTMLImageElement) => image.decode());
   expect(
     requests.slice(1).map((url) => url.searchParams.get("processed")),
   ).toEqual(["true", "true", "true"]);
-  expect(requests[1].pathname).not.toBe(requests[2].pathname);
-  expect(requests[2].searchParams.get("revision")).not.toBe(
-    requests[3].searchParams.get("revision"),
+  expect(requests[1]?.pathname).not.toBe(requests[2]?.pathname);
+  expect(requests[2]?.searchParams.get("revision")).not.toBe(
+    requests[3]?.searchParams.get("revision"),
   );
   await expect(page.getByRole("alert")).toHaveCount(0);
 });
+
 test("upload, edit and download a numbered PDF, then reopen", async ({
   page,
 }) => {
@@ -116,7 +136,9 @@ test("upload, edit and download a numbered PDF, then reopen", async ({
   await button(page, "Photo").click();
   await button(page, "Adjusted").click();
   await page.getByRole("slider", { name: "Crop zoom" }).press("ArrowRight");
-  await expect(page.getByRole("img", { name: "Adjusted photo" })).toBeVisible();
+  await expect(
+    page.getByRole("img", { name: "Adjusted preview" }),
+  ).toBeVisible();
   await button(page, "Print").click();
   await page.getByLabel("Trim size").selectOption("A4");
   await page
@@ -144,7 +166,9 @@ test("keep physical markers and page order across a portable project round trip"
 }) => {
   const origins = new Set<string>();
   page.on("request", (r) => {
-    if (r.url().startsWith("http")) origins.add(new URL(r.url()).origin);
+    if (r.url().startsWith("http")) {
+      origins.add(new URL(r.url()).origin);
+    }
   });
   await page.request.post("/api/books?example=true");
   await start(page);
@@ -206,7 +230,7 @@ test("isolate a subject on the crop and retain the selection", async ({
   const image = page.getByAltText("Subject selection");
   await expect(image).toBeVisible();
   await image.scrollIntoViewIfNeeded();
-  const r = (await image.boundingBox())!;
+  const r = await box(image);
   await page.mouse.move(r.x + 0.1 * r.width, r.y + 0.15 * r.height);
   await page.mouse.down();
   await page.mouse.move(r.x + 0.95 * r.width, r.y + 0.93 * r.height, {

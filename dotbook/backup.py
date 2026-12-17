@@ -74,7 +74,7 @@ def main() -> None:
     if args.action == "rotate":
         if not args.path or args.keep is None or args.keep < 1:
             parser.error("rotate requires a destination directory and --keep of at least 1.")
-        print(rotate(database, args.path, args.keep).name)
+        sys.stdout.write(rotate(database, args.path, args.keep).name + "\n")
         return
     if args.keep is not None:
         parser.error("--keep only applies to rotate.")

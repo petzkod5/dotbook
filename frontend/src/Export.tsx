@@ -1,15 +1,16 @@
-import { useEffect, useState } from "react";
-import { DownloadSimple, FilePdf } from "@phosphor-icons/react";
-import { api, type Book } from "./model";
+import { DownloadSimpleIcon, FilePdfIcon } from "@phosphor-icons/react";
+import { type JSX, useEffect, useState } from "react";
+
+import { api, type Book, message } from "./model";
 import { Modal, Select } from "./ui";
 
-type Check = {
+interface Check {
   width: number;
   height: number;
   minimum_font: number;
   minimum_gap: number;
   too_small: number[];
-};
+}
 
 export function Export({
   book,
@@ -21,16 +22,18 @@ export function Export({
   url: string;
   save: (kind: string) => void;
   close: () => void;
-}) {
+}): JSX.Element {
   const [check, setCheck] = useState<Check>();
-  const [error, fail] = useState("");
-  const [printer, choose] = useState("Local print");
+  const [error, setError] = useState("");
+  const [printer, setPrinter] = useState("Local print");
   useEffect(() => {
     const controller = new AbortController();
     api<Check>(url, { signal: controller.signal })
       .then(setCheck)
-      .catch((e) => {
-        if (!controller.signal.aborted) fail(e.message);
+      .catch((e: unknown) => {
+        if (!controller.signal.aborted) {
+          setError(message(e));
+        }
       });
     return () => controller.abort();
   }, [url]);
@@ -46,11 +49,9 @@ export function Export({
           <p>
             {book.pages.length} puzzles · {p.paper}{" "}
             {check &&
-              "(" +
-                Number(check.width.toFixed(2)) +
-                " × " +
-                Number(check.height.toFixed(2)) +
-                " in)"}
+              `(${Number(check.width.toFixed(2))} × ${Number(
+                check.height.toFixed(2),
+              )} in)`}
             <br />
             {p.binding} on the {p.side} · {gutter}″ binding margin · {p.bleed}″
             bleed
@@ -75,7 +76,7 @@ export function Export({
           label="Print guidance"
           options={["Local print", "DocuCopies", "Mixam"]}
           value={printer}
-          onChange={choose}
+          onChange={setPrinter}
         />
         <div className="stack">
           {mixam ? (
@@ -131,23 +132,25 @@ export function Export({
         </div>
         <div className="stack">
           <button
+            type="button"
             className={mixam ? "btn" : "primary"}
             disabled={unsafe}
             onClick={() => save("interior")}
           >
-            <FilePdf />
+            <FilePdfIcon />
             Download interior PDF
           </button>
-          <button className="btn" onClick={() => save("covers")}>
-            <DownloadSimple />
+          <button type="button" className="btn" onClick={() => save("covers")}>
+            <DownloadSimpleIcon />
             Download covers PDF
           </button>
           <button
+            type="button"
             className={mixam ? "primary" : "btn"}
             disabled={unsafe}
             onClick={() => save("combined")}
           >
-            <FilePdf />
+            <FilePdfIcon />
             Download combined PDF
           </button>
           <small>

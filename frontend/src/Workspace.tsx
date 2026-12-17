@@ -1,25 +1,26 @@
-import { useEffect, useRef, useState } from "react";
 import {
-  ArrowsIn,
-  ArrowsOut,
-  CornersOut,
-  DotsNine,
-  Image as Photo,
-  Images,
-  Minus,
-  Plus,
-  SlidersHorizontal,
-  SquareSplitHorizontal,
-  TextAa,
+  ArrowsInIcon,
+  ArrowsOutIcon,
+  CornersOutIcon,
+  DotsNineIcon,
+  ImageIcon as Photo,
+  ImagesIcon,
+  MinusIcon,
+  PlusIcon,
+  SlidersHorizontalIcon,
+  SquareSplitHorizontalIcon,
+  TextAaIcon,
 } from "@phosphor-icons/react";
+import { type JSX, useEffect, useRef, useState } from "react";
+
 import { number, type Page, type Preview, type Print } from "./model";
 
 const modes = {
   Original: Photo,
-  Adjusted: SlidersHorizontal,
-  Mosaic: DotsNine,
-  Puzzle: TextAa,
-  Compare: SquareSplitHorizontal,
+  Adjusted: SlidersHorizontalIcon,
+  Mosaic: DotsNineIcon,
+  Puzzle: TextAaIcon,
+  Compare: SquareSplitHorizontalIcon,
 };
 export type Mode = keyof typeof modes;
 function Art({
@@ -32,11 +33,14 @@ function Art({
   page: Page;
   style: Print;
   puzzle: boolean;
-}) {
+}): JSX.Element {
   const ref = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
-    const canvas = ref.current!;
-    const ctx = canvas.getContext("2d")!;
+    const canvas = ref.current;
+    const ctx = canvas?.getContext("2d");
+    if (!canvas || !ctx) {
+      return;
+    }
     const { grid: g, markers, indices } = result;
     const scale = Math.min(5, 4000 / Math.max(g.width, g.height));
     canvas.width = Math.round(g.width * scale);
@@ -46,18 +50,22 @@ function Art({
     ctx.lineJoin = "round";
     ctx.strokeStyle = "#9e9e9e";
     ctx.textAlign = "center";
-    ctx.font = g.font + "px Arial, sans-serif";
+    ctx.font = `${g.font}px Arial, sans-serif`;
     const r = g.diameter / 2;
     const dot = new Path2D();
-    if (page.edit.shape === "square") dot.rect(-r, -r, 2 * r, 2 * r);
-    else if (page.edit.shape === "hexagon") {
-      for (let i = 0; i < 6; i++)
+    if (page.edit.shape === "square") {
+      dot.rect(-r, -r, 2 * r, 2 * r);
+    } else if (page.edit.shape === "hexagon") {
+      for (let i = 0; i < 6; i++) {
         dot.lineTo(
           r * Math.sin((i * Math.PI) / 3),
           r * Math.cos((i * Math.PI) / 3),
         );
+      }
       dot.closePath();
-    } else dot.arc(0, 0, r, 0, 2 * Math.PI);
+    } else {
+      dot.arc(0, 0, r, 0, 2 * Math.PI);
+    }
     indices.forEach((row, y) =>
       row.forEach((index, x) => {
         ctx.setTransform(
@@ -70,10 +78,10 @@ function Art({
         );
         if (puzzle) {
           ctx.stroke(dot);
-          ctx.fillStyle = "rgba(0,0,0," + style.opacity + ")";
+          ctx.fillStyle = `rgba(0,0,0,${style.opacity})`;
           ctx.fillText(number(index), 0, g.font * 0.36);
         } else {
-          ctx.fillStyle = markers[index].hex;
+          ctx.fillStyle = markers[index]?.hex ?? "transparent";
           ctx.fill(dot);
         }
       }),
@@ -88,21 +96,21 @@ function Art({
   );
 }
 
-type Props = {
+interface Props {
   mode: Mode;
-  view: (mode: Mode) => void;
-  page?: Page;
-  result?: Preview;
+  setMode: (mode: Mode) => void;
+  page: Page | undefined;
+  result: Preview | undefined;
   source: string;
   style: Print;
   updating: boolean;
   add: () => void;
   focus: boolean;
   expand: () => void;
-};
+}
 export function Workspace({
   mode,
-  view,
+  setMode,
   page,
   result,
   source,
@@ -111,23 +119,30 @@ export function Workspace({
   add,
   focus,
   expand,
-}: Props) {
+}: Props): JSX.Element {
   const [zoom, setZoom] = useState(1);
-  const [offset, pan] = useState({ x: 0, y: 0 });
-  const drag = useRef<{ x: number; y: number } | null>(null);
-  const [area, resize] = useState({ w: 0, h: 0 });
-  const frame = useRef<HTMLDivElement>(null);
+  const [offset, setOffset] = useState({ x: 0, y: 0 });
+  const dragRef = useRef<{ x: number; y: number } | null>(null);
+  const [area, setArea] = useState({ w: 0, h: 0 });
+  const frameRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    const box = frame.current!;
-    const observer = new ResizeObserver(([e]) =>
-      resize({ w: e.contentRect.width, h: e.contentRect.height }),
-    );
+    const box = frameRef.current;
+    if (!box) {
+      return;
+    }
+    const observer = new ResizeObserver(([entry]) => {
+      if (entry) {
+        setArea({ w: entry.contentRect.width, h: entry.contentRect.height });
+      }
+    });
     observer.observe(box);
     return () => observer.disconnect();
   }, []);
   function scale(v: number) {
     setZoom(Math.min(8, Math.max(0.5, v)));
-    if (v <= 1) pan({ x: 0, y: 0 });
+    if (v <= 1) {
+      setOffset({ x: 0, y: 0 });
+    }
   }
   function reset() {
     scale(1);
@@ -150,12 +165,13 @@ export function Workspace({
         <div className="viewbar row" aria-label="Preview modes">
           {Object.entries(modes).map(([name, Icon]) => (
             <button
+              type="button"
               key={name}
               title={name}
               aria-label={name}
               aria-pressed={name === mode}
               onClick={() => {
-                view(name as Mode);
+                setMode(name as Mode);
                 reset();
               }}
             >
@@ -165,31 +181,40 @@ export function Workspace({
           ))}
         </div>
       )}
+      {/* eslint-disable-next-line jsx-a11y-x/no-static-element-interactions -- Pointer pan and zoom repeat the zoom and reset buttons below. */}
       <div
         className="viewport"
-        ref={frame}
+        ref={frameRef}
         onWheel={(e) => {
-          if (page) scale(zoom * Math.exp(-e.deltaY * 0.002));
+          if (page) {
+            scale(zoom * Math.exp(-e.deltaY * 0.002));
+          }
         }}
         onPointerDown={(e) => {
           if (page) {
-            drag.current = { x: e.clientX - offset.x, y: e.clientY - offset.y };
+            dragRef.current = {
+              x: e.clientX - offset.x,
+              y: e.clientY - offset.y,
+            };
             e.currentTarget.setPointerCapture(e.pointerId);
           }
         }}
         onPointerMove={(e) => {
-          if (drag.current)
-            pan({
-              x: e.clientX - drag.current.x,
-              y: e.clientY - drag.current.y,
+          if (dragRef.current) {
+            setOffset({
+              x: e.clientX - dragRef.current.x,
+              y: e.clientY - dragRef.current.y,
             });
+          }
         }}
-        onLostPointerCapture={() => (drag.current = null)}
+        onLostPointerCapture={() => {
+          dragRef.current = null;
+        }}
         onDoubleClick={reset}
       >
         {!page ? (
-          <button className="empty" onClick={add}>
-            <Images size={44} />
+          <button type="button" className="empty" onClick={add}>
+            <ImagesIcon size={44} />
             <strong>Add your first photo</strong>
             <span>Drop photos here or click to browse</span>
             <small>JPEG, PNG, WebP or HEIC · Up to 25 MB each</small>
@@ -198,14 +223,9 @@ export function Workspace({
           <div
             className="artwork row"
             style={{
-              transform:
-                "translate(" +
-                offset.x +
-                "px," +
-                offset.y +
-                "px) scale(" +
-                zoom +
-                ")",
+              transform: `translate(${offset.x}px,${offset.y}px) scale(${
+                zoom
+              })`,
             }}
           >
             {(mode === "Original" || compare) && (
@@ -221,10 +241,10 @@ export function Workspace({
             {mode !== "Original" && result && (
               <div className="paper" style={paper}>
                 {mode === "Adjusted" ? (
-                  result.processed && (
+                  result.processed !== null && (
                     <img
                       src={result.processed}
-                      alt="Adjusted photo"
+                      alt="Adjusted preview"
                       draggable={false}
                     />
                   )
@@ -254,41 +274,45 @@ export function Workspace({
           </div>
           <div className="zoom row">
             <button
+              type="button"
               className="icon"
               title="Zoom out"
               aria-label="Zoom out"
               onClick={() => scale(zoom / 1.25)}
             >
-              <Minus />
+              <MinusIcon />
             </button>
-            <button title="Reset zoom" onClick={reset}>
+            <button type="button" title="Reset zoom" onClick={reset}>
               {Math.round(zoom * 100)}%
             </button>
             <button
+              type="button"
               className="icon"
               title="Zoom in"
               aria-label="Zoom in"
               onClick={() => scale(zoom * 1.25)}
             >
-              <Plus />
+              <PlusIcon />
             </button>
             <i />
             <button
+              type="button"
               className="icon"
               title="Fit to workspace"
               aria-label="Fit to workspace"
               onClick={reset}
             >
-              <CornersOut />
+              <CornersOutIcon />
             </button>
           </div>
           <button
+            type="button"
             className="icon expand"
             title={focus ? "Exit focus mode" : "Focus mode"}
             aria-label="Toggle focus mode"
             onClick={expand}
           >
-            {focus ? <ArrowsIn /> : <ArrowsOut />}
+            {focus ? <ArrowsInIcon /> : <ArrowsOutIcon />}
           </button>
         </div>
       )}

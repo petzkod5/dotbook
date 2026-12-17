@@ -1,7 +1,7 @@
-import type { ReactNode } from "react";
+import { XIcon } from "@phosphor-icons/react";
 import * as Dialog from "@radix-ui/react-dialog";
 import * as Menu from "@radix-ui/react-dropdown-menu";
-import { X } from "@phosphor-icons/react";
+import type { JSX, ReactNode } from "react";
 
 export function Modal({
   title,
@@ -13,24 +13,26 @@ export function Modal({
   children: ReactNode;
   close: () => void;
   wide?: boolean;
-}) {
+}): JSX.Element {
   return (
     <Dialog.Root
       open
       onOpenChange={(open) => {
-        if (!open) close();
+        if (!open) {
+          close();
+        }
       }}
     >
       <Dialog.Portal>
         <Dialog.Overlay className="veil" />
         <Dialog.Content
           aria-describedby={undefined}
-          className={"modal " + (wide ? "wide" : "")}
+          className={`modal ${wide ? "wide" : ""}`}
         >
           <div className="row spread modal-title">
             <Dialog.Title>{title}</Dialog.Title>
             <Dialog.Close className="icon" aria-label="Close">
-              <X />
+              <XIcon />
             </Dialog.Close>
           </div>
           {children}
@@ -45,7 +47,7 @@ export function Dropdown({
 }: {
   trigger: ReactNode;
   children: ReactNode;
-}) {
+}): JSX.Element {
   return (
     <Menu.Root>
       <Menu.Trigger asChild>{trigger}</Menu.Trigger>
@@ -76,8 +78,8 @@ export function Slider({
   max?: number;
   step?: number;
   unit?: string;
-  hint?: string;
-}) {
+  hint?: string | undefined;
+}): JSX.Element {
   const display = Math.round(value * 1000) / 1000;
   return (
     <label className="slider">
@@ -96,10 +98,9 @@ export function Slider({
         step={step}
         value={display}
         style={{
-          background:
-            "linear-gradient(to right,var(--accent) " +
-            (100 * (value - min)) / (max - min) +
-            "%,var(--track) 0%)",
+          background: `linear-gradient(to right,var(--accent) ${
+            (100 * (value - min)) / (max - min)
+          }%,var(--track) 0%)`,
         }}
         onChange={(e) => onChange(e.target.valueAsNumber)}
       />
@@ -115,7 +116,7 @@ export function Toggle({
   label: string;
   value: boolean;
   onChange: (v: boolean) => void;
-}) {
+}): JSX.Element {
   return (
     <label className="row spread toggle">
       {label}
@@ -137,7 +138,7 @@ export function Select({
   value: string;
   options: string[] | Record<string, string>;
   onChange: (v: string) => void;
-}) {
+}): JSX.Element {
   const values = Array.isArray(options)
     ? options.map((v) => [v, v])
     : Object.entries(options);
