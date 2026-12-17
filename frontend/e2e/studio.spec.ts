@@ -186,3 +186,22 @@ test("isolate a subject on the crop and retain the selection", async ({
   await button(page, "Reset selection").click();
   await expect(page.getByLabel("Box top")).toHaveValue("5");
 });
+
+test("review print guidance and download a synthetic proof and combined book", async ({
+  page,
+}) => {
+  await start(page);
+  await button(page, "Export PDF").click();
+  await expect(page.getByText(/Smallest label/)).toBeVisible();
+  await page.getByLabel("Print guidance").selectOption("DocuCopies");
+  await expect(page.getByText(/printed cover count/)).toBeVisible();
+  await page.getByLabel("Print guidance").selectOption("Mixam");
+  await expect(page.getByText(/0.125″ bleed/)).toBeVisible();
+  await capture(page, "export");
+  const proof = page.waitForEvent("download");
+  await page.getByRole("link", { name: /Download Letter proof kit/ }).click();
+  expect((await proof).suggestedFilename()).toBe("dotbook-proof.pdf");
+  const combined = page.waitForEvent("download");
+  await button(page, "Download combined PDF").click();
+  expect((await combined).suggestedFilename()).toContain("-combined.pdf");
+});

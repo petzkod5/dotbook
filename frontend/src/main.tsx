@@ -14,7 +14,6 @@ import {
   DotsThree,
   DownloadSimple,
   FileArrowUp,
-  FilePdf,
   FolderOpen,
   GridFour,
   Images,
@@ -42,6 +41,7 @@ import { useBook } from "./useBook";
 import { Divider, Dropdown, Item, Modal } from "./ui";
 import { Inspector } from "./Inspector";
 import { Workspace } from "./Workspace";
+import { Export } from "./Export";
 import { Palette } from "./Palette";
 
 type Entry = Pick<Project, "id"> & { title: string };
@@ -685,39 +685,12 @@ function Studio({
         </Modal>
       )}
       {modal === "Export PDF" && (
-        <Modal title="Export PDF" close={close}>
-          <div className="stack content">
-            <h3>{book.title}</h3>
-            <p>
-              {book.pages.length} puzzles · {book.print.paper} ·{" "}
-              {book.print.landscape ? "Landscape" : "Portrait"}
-              <br />
-              {book.print.binding} on the {book.print.side} ·{" "}
-              {Math.max(book.print.gutter, book.print.margin)}″ binding margin
-            </p>
-            <p>
-              {book.print.sides === "single"
-                ? "Print single-sided"
-                : book.print.sides === "blanks"
-                  ? "Includes blank backs for duplex printing"
-                  : "Duplex with mirrored margins"}
-              . Use actual size (100%) and proof on smooth, heavyweight uncoated
-              paper.
-            </p>
-            <button className="primary" onClick={() => save("interior")}>
-              <FilePdf />
-              Download interior PDF
-            </button>
-            <button className="btn" onClick={() => save("covers")}>
-              <DownloadSimple />
-              Download covers PDF
-            </button>
-            <small>
-              Change cover artwork, trim, answer keys and interior sections in
-              Print.
-            </small>
-          </div>
-        </Modal>
+        <Export
+          book={book}
+          url={path + "/preflight" + revision}
+          save={save}
+          close={close}
+        />
       )}
       {error && (
         <div className="notice row" role="alert">

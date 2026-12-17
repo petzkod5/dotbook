@@ -7,8 +7,15 @@
 5. **Proof and refinement.** Compare physical marker proofs against the digital reveal with ink, paper and press profiles recorded. Extend character coverage and printer-specific preflight. Evaluate segmentation and face detail against a consented local test collection. Track these separately from software checks.
 6. **Scale and release.** Profile longer books on homelab hardware. Introduce background jobs or PostgreSQL only if measured performance or concurrent use requires it. Exercise restore and authenticated Traefik rollout before offering shared hosting.
 
-## Follow-up issues
+## Acceptance record
 
-- [#1 · Physical marker and bound proof](https://github.com/petzkod5/dotbook/issues/1) covers printer sign-off, paper choice, readability and ink spread.
-- [#2 · Portrait and background quality](https://github.com/petzkod5/dotbook/issues/2) covers diverse photo evaluation, missed faces and complex subject masks.
-- [#3 · Private homelab rollout](https://github.com/petzkod5/dotbook/issues/3) covers authentication, recovery practice and profiling on target hardware.
+Milestones 1–4 are implemented in [the Studio PR](https://github.com/petzkod5/dotbook/pull/4). The print workflow now covers extended text, printer-specific preflight, combined duplex files and a downloadable six-page [proof kit](printing.md). The digital [photo comparisons](quality.md) cover [#2](https://github.com/petzkod5/dotbook/issues/2). Milestone 6 uses the authorized isolated Kubernetes lab as its acceptance target. See [operations and recovery](deployment.md) for [#3](https://github.com/petzkod5/dotbook/issues/3).
+
+### Deferred physical verification · [#1](https://github.com/petzkod5/dotbook/issues/1)
+
+The software and digital proofs are available. The following measurements require a real bound print and real pens. No printer preset has physical approval.
+
+- [x] Document page order, covers, blank backs and bleed for DocuCopies and Mixam. Check digital geometry, fonts and number-to-swatch assignments.
+- [ ] Obtain the current job template and bound proof. Record printer, job, trim, stock weight, finish, binding and punch pattern. Measure both rules, trim, four margins, registration and closest hole on both faces at actual size.
+- [ ] Record pen codes, ink family, nib and dried dot diameter. Compare 4–7 pt labels, outlines and gaps. Check feathering, show-through, bleed-through and backing sheet needs.
+- [ ] Measure dried swatches, compare the colored puzzle with the reference and record lighting and color conversion. Document recommended settings only when supported by the measurements.

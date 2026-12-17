@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { SubjectBox, inset } from "./SubjectBox";
 import { expect, it, vi } from "vitest";
 import { fireEvent, render } from "@testing-library/react";
 import { Slider, Toggle } from "./ui";
@@ -45,4 +46,18 @@ it("reorders without mutating the undo snapshot", () => {
   const pages = [{ id: "a" }, { id: "b" }, { id: "c" }] as Page[];
   expect(move(pages, 0, 2).map((p) => p.id)).toEqual(["b", "c", "a"]);
   expect(pages[0].id).toBe("a");
+});
+
+it("constrains subject bounds and resets a selection", () => {
+  const change = vi.fn();
+  const view = render(
+    <SubjectBox change={change} box={{ ...inset, left: 0.25 }} />,
+  );
+  fireEvent.change(view.getByLabelText("Box right"), {
+    target: { value: "27" },
+  });
+  expect(change).not.toHaveBeenCalled();
+  expect(view.getByRole("alert").textContent).toContain("Enclose the subject");
+  fireEvent.click(view.getByText("Reset selection"));
+  expect(change).toHaveBeenCalledWith(inset);
 });

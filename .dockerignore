@@ -13,3 +13,6 @@
 !frontend/tsconfig.json
 !frontend/vite.config.ts
 !frontend/index.html
+
+!dotbook/fonts/
+!dotbook/fonts/*

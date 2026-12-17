@@ -4,8 +4,8 @@ from io import BytesIO
 from math import ceil, cos, pi, sin
 from pathlib import Path
 from textwrap import wrap
+from unicodedata import bidirectional, normalize
 
-import reportlab
 from PIL import Image, ImageOps
 from reportlab.lib.colors import HexColor
 from reportlab.lib.utils import ImageReader
@@ -17,8 +17,8 @@ from .imaging import Mosaic, convert, palette
 from .layout import Sheet, sheet
 from .models import Book, Marker, Page
 
-fonts = Path(reportlab.__file__).parent / "fonts"
-for name, filename in [("Vera", "Vera.ttf"), ("Bold", "VeraBd.ttf")]:
+fonts = Path(__file__).parent / "fonts"
+for name, filename in [("StudioSans", "DejaVuSans.ttf"), ("Bold", "DejaVuSans-Bold.ttf")]:
     pdfmetrics.registerFont(TTFont(name, str(fonts / filename)))
 
 INK = "#172932"
@@ -33,10 +33,12 @@ def text(
     bold: bool = False,
     center: bool = False,
 ):
-    name = "Bold" if bold else "Vera"
-    if any(ord(ch) not in pdfmetrics.getFont(name).face.charWidths for ch in value):
+    name = "Bold" if bold else "StudioSans"
+    value = normalize("NFC", value)
+    widths = pdfmetrics.getFont(name).face.charWidths
+    if any(ord(ch) not in widths or bidirectional(ch) in ("R", "AL", "AN") for ch in value):
         raise ValueError(
-            "Some characters cannot be printed with Vera. Use Latin text in the book and marker names."
+            "Unsupported print characters. Use Latin, Greek or Cyrillic text and standard symbols."
         )
     c.setFillColor(HexColor(INK))
     c.setFont(name, size)
@@ -46,9 +48,9 @@ def text(
 def paragraph(
     c: Canvas, box: Sheet, value: str, y: float, size: float = 13, bold: bool = False
 ) -> float:
-    for line in value.splitlines():
+    for line in normalize("NFC", value).splitlines():
         for chunk in wrap(line, max(1, int(box.w / (size * 0.75)))) or [""]:
-            while pdfmetrics.stringWidth(chunk, "Bold" if bold else "Vera", size) > box.w:
+            while pdfmetrics.stringWidth(chunk, "Bold" if bold else "StudioSans", size) > box.w:
                 size -= 0.5
             y += size * 1.45
             if y > box.bottom - size * 0.3:
@@ -116,7 +118,7 @@ def puzzle(
     c.setLineJoin(1)
     c.setStrokeGray(0.62)
     c.setFillGray(1 - book.print.opacity)
-    c.setFont("Vera", g.font)
+    c.setFont("StudioSans", g.font)
     for row, indices in enumerate(mosaic.indices):
         for col, index in enumerate(indices):
             x, y = g.center(col, row)
@@ -155,6 +157,7 @@ def build_pdf(
     covers: bool = False,
     *,
     originals: dict[str, bytes] | None = None,
+    combined: bool = False,
 ) -> bytes:
     if not book.pages:
         raise ValueError("Add at least one photo.")
@@ -170,7 +173,7 @@ def build_pdf(
         bottomup=0,
         invariant=1,
         pageCompression=1,
-        initialFontName="Vera",
+        initialFontName="StudioSans",
         trimBox=(bleed, bleed, size[0] - bleed, size[1] - bleed),
         bleedBox=(0, 0, *size),
     )
@@ -183,37 +186,44 @@ def build_pdf(
 
     def finish():
         c.showPage()
-        if style.sides == "blanks" and not covers:
+        if style.sides == "blanks" or (combined and style.sides == "single"):
             c.showPage()
 
     def render(page: Page) -> Mosaic:
         return convert(page, book, markers, photos[page.photo])
 
-    if covers:
-        for page, back in [(book.pages[0], False), (book.pages[-1], True)]:
-            area = begin(back)
-            y = (
-                paragraph(
-                    c,
-                    area,
-                    style.back if back else book.title,
-                    area.top,
-                    12 if back else 22,
-                    not back,
-                )
-                + 15
+    def cover(back: bool):
+        page = book.pages[-1] if back else book.pages[0]
+        area = begin(back)
+        y = (
+            paragraph(
+                c,
+                area,
+                style.back if back else book.title,
+                area.top,
+                12 if back else 22,
+                not back,
             )
-            if area.bottom - y < 50:
-                raise ValueError("Shorten the cover text or enlarge the sheet.")
-            photo = style.back_photo if back else style.front_photo
-            if photo:
-                if not originals or photo not in originals:
-                    raise ValueError("Cover photograph is missing.")
-                photo_cover(c, originals[photo], area, y)
-            else:
-                artwork(c, page, render(page), markers, area.left, y, area.w, area.bottom - y)
-            finish()
+            + 15
+        )
+        if area.bottom - y < 50:
+            raise ValueError("Shorten the cover text or enlarge the sheet.")
+        photo = style.back_photo if back else style.front_photo
+        if photo:
+            if not originals or photo not in originals:
+                raise ValueError("Cover photograph is missing.")
+            photo_cover(c, originals[photo], area, y)
+        else:
+            artwork(c, page, render(page), markers, area.left, y, area.w, area.bottom - y)
+        c.showPage()
+
+    if covers:
+        cover(False)
+        cover(True)
     else:
+        if combined:
+            cover(False)
+            c.showPage()  # Inside front cover
         if style.dedication:
             area = begin()
             paragraph(c, area, style.dedication, area.top + area.h * 0.15, 14)
@@ -242,7 +252,7 @@ def build_pdf(
                     c.setStrokeGray(0.6)
                     c.rect(area.left + 1, y - 9, 13, 13, fill=1)
                     label = f"{i + start + 1:02}   {m.code}   {m.name}   {m.hex}"
-                    if pdfmetrics.stringWidth(label, "Vera", 8) > area.w - 21:
+                    if pdfmetrics.stringWidth(label, "StudioSans", 8) > area.w - 21:
                         raise ValueError(
                             "Shorten the marker name or choose a wider reference sheet."
                         )
@@ -261,5 +271,10 @@ def build_pdf(
                     text(c, x, y + 10, f"Key {start + i + 1:02}", min(9, w / 6), True)
                     artwork(c, page, render(page), markers, x + 2, y + 15, w - 4, h - 18)
                 finish()
+        if combined:
+            if c.getPageNumber() % 2 == 0:
+                c.showPage()  # Complete an odd duplex interior.
+            c.showPage()  # Inside back cover
+            cover(True)
     c.save()
     return output.getvalue()

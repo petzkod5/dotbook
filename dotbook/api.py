@@ -11,7 +11,9 @@ from pydantic import ValidationError
 from .archive import pack, unpack
 from .document import build_pdf
 from .imaging import MAX_BYTES, convert, crop, encode, palette
+from .layout import grid, sheet
 from .models import Book, Page, new_id
+from .proof import build_proof
 from .repository import MAX_BOOK, Conflict, Missing, Repository
 
 
@@ -62,6 +64,14 @@ def create_app(root: Path | None = None) -> FastAPI:
         with store.transaction() as db:
             db.execute("SELECT id FROM books LIMIT 1")
         return {"status": "ok"}
+
+    @app.get("/api/print-proof.pdf")
+    def proof():
+        return Response(
+            build_proof(),
+            media_type="application/pdf",
+            headers={"Content-Disposition": 'attachment; filename="dotbook-proof.pdf"'},
+        )
 
     @app.get("/api/books")
     def books():
@@ -146,12 +156,34 @@ def create_app(root: Path | None = None) -> FastAPI:
             + b64encode(encode(result.processed)).decode(),
         }
 
+    @app.get("/api/books/{key}/preflight")
+    def preflight(key: str, revision: int):
+        book, _, thumbs, _ = store.snapshot(key, revision, preflight=True)
+        count = len(palette(book, thumbs))
+        area = sheet(book.print)
+        cells = [grid(page, book.print, count) for page in book.pages]
+        if not cells:
+            raise ValueError("Add at least one photo.")
+        return {
+            "width": area.width / 72,
+            "height": area.height / 72,
+            "minimum_font": min(g.font for g in cells),
+            "too_small": [i for i, g in enumerate(cells, 1) if g.font < 4],
+            "minimum_gap": min(g.pitch - g.diameter - book.print.outline for g in cells)
+            * 25.4
+            / 72,
+        }
+
     @app.get("/api/books/{key}/export/{kind}")
     def export(key: str, kind: str, revision: int):
-        if kind not in ("archive", "covers", "interior"):
+        if kind not in ("archive", "covers", "interior", "combined"):
             raise Missing
         book, photos, thumbs, originals = store.snapshot(
-            key, revision, covers=kind == "covers", archive=kind == "archive"
+            key,
+            revision,
+            covers=kind == "covers",
+            archive=kind == "archive",
+            combined=kind == "combined",
         )
         if kind == "archive":
             return Response(pack(book, originals), media_type="application/zip")
@@ -162,6 +194,7 @@ def create_app(root: Path | None = None) -> FastAPI:
                 photos,
                 kind == "covers",
                 originals=originals,
+                combined=kind == "combined",
             ),
             media_type="application/pdf",
             headers={"Content-Disposition": f'attachment; filename="dotbook-{kind}.pdf"'},

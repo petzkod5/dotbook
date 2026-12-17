@@ -1071,3 +1071,12 @@ select {
 .settings details .slider {
   margin-top: 14px;
 }
+.export [role="alert"] {
+  color: var(--action);
+  font-weight: 600;
+}
+.export .link {
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+  text-align: center;
+}

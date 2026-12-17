@@ -18,11 +18,11 @@ The app has no accounts. Anyone who can reach it can read and change every proje
 ## Make a book
 
 1. Choose the folder menu beside the title to rename or switch books. Drop photos on the editor or select **Add photos**. JPEG, PNG, WebP and HEIC still images are supported. The limits are 25 MiB and 50 megapixels per photo, 100 pages and 500 MiB of originals per book.
-2. Choose **Photo** and **Adjusted** to frame the subject. Use crop zoom and position to feature faces. Background replacement fills similar colors connected to the corners. It works best on plain backdrops. Compare the crop and mosaic before printing.
+2. Choose **Photo** and **Adjusted** to frame the subject. Use crop zoom and position to feature faces. Use **Replace background** for a plain backdrop or **Select subject** and draw a box around the part to keep. Compare the crop and mosaic before printing.
 3. Choose **Mosaic** for shape and density. For a real marker, turn on **Set dimensions in mm** and set diameter and gap. Dot spacing is measured between the paths, so the printed outline takes some of the gap. Use the wheel or zoom buttons and drag to pan. Double-click to reset.
 4. Choose **Edit palette** to enter or sample physical swatches. Automatic colors can change with the pictures and edits. Choose **Apply fixed palette** to lock assignments before you print or order pens. The two-digit puzzle number is the marker's position in the list. Codes and names appear on an automatic reference sheet. Swatches are approximations. The app contains no manufacturer color claims.
 5. Drag thumbnails to reorder, or use page menus to move, copy, rename or delete. Edits save automatically. **Apply edits to all pages** copies the current crop and conversion settings to all pages and new uploads. Finish saving before switching devices. A conflicting edit from another tab is rejected.
-6. Choose **Print** for trim, binding, dedication, instructions, marker sheet, answer layout and cover artwork. **Export PDF** downloads the interior and covers separately. The folder menu saves and imports a complete `.dotbook` archive. It contains private original photos, including any embedded metadata.
+6. Choose **Print** for trim, binding, dedication, instructions, marker sheet, answer layout and cover artwork. **Export PDF** offers separate files or one combined book in duplex reading order. The folder menu saves and imports a complete `.dotbook` archive. It contains private original photos, including any embedded metadata.
 
 ## Marker files
 
@@ -37,6 +37,8 @@ code,name,hex
 To calibrate, photograph the marker chart evenly lit on the intended stock. Use **Edit palette → Calibrate**, select a code and click inside its ink patch. Check the RGB values and repeat for each pen. Save the palette separately to reuse it.
 
 ## Print a proof
+
+Download the six-page synthetic kit under **Export PDF**. See [print preparation](docs/printing.md) for measurement instructions and DocuCopies and Mixam file setup.
 
 Start with portrait US Letter, a 0.75 inch left Wire-O margin, 0.375 inch outside margins and single-sided coloring pages. Choose heavyweight smooth uncoated paper. Print at actual size and test ink spread and bleed-through with a backing sheet. For double-sided equipment choose mirrored margins or explicit blank backs. The latter doubles every interior sheet, including the key.
 
@@ -72,6 +74,6 @@ npx playwright install chromium
 npm run e2e
 ```
 
-Playwright uses a temporary SQLite directory and port 18739. Set `DOTBOOK_PROOFS` to an absolute directory outside Git for screenshots. The PDF tests check fonts, dimensions, cell positions, rendered pixels, marker correspondence and print margins. The photographic fixture is [Chelsea by Stefan van der Walt, CC0](https://scikit-image.org/docs/stable/api/skimage.data.html#skimage.data.chelsea), included with scikit-image. The four bundled illustrations are original synthetic examples.
+Playwright uses a temporary SQLite directory and port 18739. Set `DOTBOOK_PROOFS` to an absolute directory outside Git for screenshots. The PDF tests check fonts, dimensions, cell positions, rendered pixels, marker correspondence and print margins. The [quality comparison](docs/quality.md) uses two photos included with scikit-image. The four bundled illustrations are original synthetic examples.
 
 [Roadmap](docs/roadmap.md) · [Project conventions](AGENTS.md)

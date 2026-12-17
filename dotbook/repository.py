@@ -75,6 +75,8 @@ class Repository:
         page_id: str | None = None,
         covers: bool = False,
         archive: bool = False,
+        preflight: bool = False,
+        combined: bool = False,
     ):
         """Load the manifest and its render inputs from one consistent read."""
         with self.transaction() as db:
@@ -84,7 +86,7 @@ class Repository:
                     db.execute("SELECT id,original FROM photos WHERE book=?", (key,))
                 )
                 return book, {}, {}, originals
-            pages = book.pages
+            pages = [] if preflight else book.pages
             if page_id:
                 pages = [p for p in pages if p.id == page_id]
                 if not pages:
@@ -104,7 +106,7 @@ class Repository:
                 else dict(db.execute("SELECT id,thumb FROM photos WHERE book=?", (key,)))
             )
             originals = {}
-            if covers:
+            if covers or combined:
                 originals = dict(
                     db.execute(
                         "SELECT id,original FROM photos WHERE book=? AND id IN (?,?)",
