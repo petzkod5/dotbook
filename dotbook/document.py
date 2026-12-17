@@ -1,12 +1,14 @@
 """Single-sheet vector PDF compositor. All drawing uses top-left coordinates."""
 
 from io import BytesIO
-from math import cos, pi, sin
+from math import ceil, cos, pi, sin
 from pathlib import Path
 from textwrap import wrap
 
 import reportlab
+from PIL import Image, ImageOps
 from reportlab.lib.colors import HexColor
+from reportlab.lib.utils import ImageReader
 from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfbase.ttfonts import TTFont
 from reportlab.pdfgen.canvas import Canvas
@@ -132,7 +134,28 @@ def puzzle(
             text(c, x + 13, y + 3, f"{i + 1:02}", 8)
 
 
-def build_pdf(book: Book, photos: dict[str, bytes], covers: bool = False) -> bytes:
+def photo_cover(c: Canvas, blob: bytes, area: Sheet, top: float):
+    # Embed only the oriented pixel data, never the original EXIF or GPS metadata.
+    with Image.open(BytesIO(blob)) as src:
+        image = ImageOps.exif_transpose(src)
+        scale = min(area.w / image.width, (area.bottom - top) / image.height, 72 / 300)
+        w, h = image.width * scale, image.height * scale
+        image.thumbnail((ceil(w * 300 / 72), ceil(h * 300 / 72)), Image.Resampling.LANCZOS)
+        # Images use PDF's bottom-left origin even on a top-down canvas.
+        c.saveState()
+        c.translate(area.left + (area.w - w) / 2, top + (area.bottom - top + h) / 2)
+        c.scale(1, -1)
+        c.drawImage(ImageReader(image.convert("RGBA")), 0, 0, w, h, mask="auto")
+        c.restoreState()
+
+
+def build_pdf(
+    book: Book,
+    photos: dict[str, bytes],
+    covers: bool = False,
+    *,
+    originals: dict[str, bytes] | None = None,
+) -> bytes:
     if not book.pages:
         raise ValueError("Add at least one photo.")
     markers = palette(book, photos)
@@ -182,7 +205,13 @@ def build_pdf(book: Book, photos: dict[str, bytes], covers: bool = False) -> byt
             )
             if area.bottom - y < 50:
                 raise ValueError("Shorten the cover text or enlarge the sheet.")
-            artwork(c, page, render(page), markers, area.left, y, area.w, area.bottom - y)
+            photo = style.back_photo if back else style.front_photo
+            if photo:
+                if not originals or photo not in originals:
+                    raise ValueError("Cover photograph is missing.")
+                photo_cover(c, originals[photo], area, y)
+            else:
+                artwork(c, page, render(page), markers, area.left, y, area.w, area.bottom - y)
             finish()
     else:
         if style.dedication:

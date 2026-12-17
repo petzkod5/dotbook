@@ -45,6 +45,8 @@ export type Print = {
   instructions: boolean;
   reference: boolean;
   dedication: string;
+  front_photo: string | null;
+  back_photo: string | null;
   back: string;
 };
 export type Book = {

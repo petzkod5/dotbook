@@ -54,47 +54,74 @@ class Repository:
                 )
             ]
 
-    def get(
+    @staticmethod
+    def _read(db: sqlite3.Connection, key: str, revision: int | None):
+        row = db.execute("SELECT manifest, revision FROM books WHERE id=?", (key,)).fetchone()
+        if not row:
+            raise Missing
+        if revision is not None and row[1] != revision:
+            raise Conflict
+        return Book.model_validate_json(row[0]), row[1]
+
+    def get(self, key: str, revision: int | None = None):
+        with self.transaction() as db:
+            return self._read(db, key, revision)
+
+    def snapshot(
         self,
         key: str,
-        revision: int | None = None,
-        images: bool = False,
-        selected: str | None = None,
+        revision: int,
+        *,
+        page_id: str | None = None,
+        covers: bool = False,
+        archive: bool = False,
     ):
+        """Load the manifest and its render inputs from one consistent read."""
+        with self.transaction() as db:
+            book, _ = self._read(db, key, revision)
+            if archive:
+                originals = dict(
+                    db.execute("SELECT id,original FROM photos WHERE book=?", (key,))
+                )
+                return book, {}, {}, originals
+            pages = book.pages
+            if page_id:
+                pages = [p for p in pages if p.id == page_id]
+                if not pages:
+                    raise Missing
+            elif covers:
+                pages = pages[:1] + pages[-1:]
+            needed = {p.photo for p in pages}
+            working = {
+                pid: db.execute(
+                    "SELECT working FROM photos WHERE book=? AND id=?", (key, pid)
+                ).fetchone()[0]
+                for pid in needed
+            }
+            thumbs = (
+                {}
+                if book.markers
+                else dict(db.execute("SELECT id,thumb FROM photos WHERE book=?", (key,)))
+            )
+            originals = {}
+            if covers:
+                originals = dict(
+                    db.execute(
+                        "SELECT id,original FROM photos WHERE book=? AND id IN (?,?)",
+                        (key, book.print.front_photo, book.print.back_photo),
+                    )
+                )
+            return book, working, thumbs, originals
+
+    def image(self, key: str, photo: str, thumb: bool):
         with self.transaction() as db:
             row = db.execute(
-                "SELECT manifest, revision FROM books WHERE id=?", (key,)
+                "SELECT CASE WHEN ? THEN thumb ELSE working END FROM photos WHERE book=? AND id=?",
+                (thumb, key, photo),
             ).fetchone()
             if not row:
                 raise Missing
-            if revision is not None and row[1] != revision:
-                raise Conflict
-            book = Book.model_validate_json(row[0])
-            photos = {}
-            if images:
-                photos = dict(
-                    db.execute(
-                        """
-                    SELECT id,CASE WHEN ? IS NULL OR id=? THEN working ELSE thumb END
-                    FROM photos WHERE book=?""",
-                        (selected, selected, key),
-                    )
-                )
-            return book, row[1], photos
-
-    def assets(self, key: str, kind: str, photo: str | None = None):
-        if kind not in {"working", "original", "thumb"}:
-            raise ValueError("Invalid image format.")
-        with self.transaction() as db:
-            rows = dict(
-                db.execute(
-                    f"SELECT id,{kind} FROM photos WHERE book=? AND (? IS NULL OR id=?)",
-                    (key, photo, photo),
-                )
-            )
-            if photo and not rows:
-                raise Missing
-            return rows
+            return row[0]
 
     def save(
         self,

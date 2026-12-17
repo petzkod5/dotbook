@@ -78,6 +78,8 @@ class Print(Model):
     instructions: bool = False
     reference: bool = False
     dedication: str = Field(default="", max_length=400)
+    front_photo: Id | None = None
+    back_photo: Id | None = None
     back: str = Field(default="", max_length=240)
 
 
@@ -96,6 +98,11 @@ class Book(Model):
             raise ValueError("Page IDs must be unique.")
         if len({m.code.casefold() for m in self.markers}) != len(self.markers):
             raise ValueError("Each marker needs a unique code.")
+        if any(
+            photo and photo not in self.photos
+            for photo in (self.print.front_photo, self.print.back_photo)
+        ):
+            raise ValueError("Choose a cover photograph from this book.")
         return self
 
     @property

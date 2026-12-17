@@ -333,7 +333,12 @@ export function Inspector({ page, book, result, change, palette }: Props) {
             </section>
           </>
         ) : (
-          <PrintSettings p={book.print} update={print} font={g?.font} />
+          <PrintSettings
+            pages={book.pages}
+            p={book.print}
+            update={print}
+            font={g?.font}
+          />
         )}
         {tab !== "Print" && page && (
           <section>
@@ -362,10 +367,12 @@ export function Inspector({ page, book, result, change, palette }: Props) {
 }
 
 function PrintSettings({
+  pages,
   p,
   update,
   font,
 }: {
+  pages: Page[];
   p: Print;
   update: (patch: Partial<Print>, continuous?: boolean) => void;
   font?: number;
@@ -512,6 +519,23 @@ function PrintSettings({
           value={String(p.answers)}
           onChange={(v) => update({ answers: Number(v) })}
         />
+      </section>
+      <section>
+        <h3>Cover artwork</h3>
+        {(["front_photo", "back_photo"] as const).map((key, i) => (
+          <Select
+            key={key}
+            label={i ? "Back cover" : "Front cover"}
+            value={p[key] ?? ""}
+            options={{
+              "": i ? "Last mosaic" : "First mosaic",
+              ...Object.fromEntries(
+                pages.map((page) => [page.photo, "Photo · " + page.name]),
+              ),
+            }}
+            onChange={(v) => update({ [key]: v || null })}
+          />
+        ))}
         <label className="stack">
           Back cover message
           <textarea
@@ -521,7 +545,8 @@ function PrintSettings({
           />
         </label>
         <small>
-          The covers use the book title and the first and last mosaics.
+          Photos use the uncropped original at 300 ppi or higher. Small images
+          print smaller.
         </small>
       </section>
     </>

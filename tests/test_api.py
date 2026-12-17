@@ -53,3 +53,31 @@ def test_no_cross_book_or_stale_photo_access(tmp_path):
     assert client.put(path + "?revision=1", json=first["book"]).status_code == 422
     assert client.get(path + "/photos/" + first["book"]["pages"][0]["photo"]).status_code == 404
     assert client.get(path).json() == second
+
+
+def test_full_resolution_cover_orientation_and_clearance(tmp_path):
+    client = TestClient(create_app(tmp_path))
+    path = "/api/books/" + client.post("/api/books").json()["id"]
+    image = Image.new("RGB", (1600, 2000), "red")
+    image.paste("blue", (0, 1000, 1600, 2000))
+    uploaded = client.post(
+        path + "/photos?revision=1", files={"files": ("private.png", encode(image))}
+    ).json()
+    book = uploaded["book"]
+    book["print"]["front_photo"] = book["pages"][0]["photo"]
+    assert client.put(path + "?revision=2", json=book).status_code == 200
+    with pymupdf.open(
+        stream=client.get(path + "/export/covers?revision=3").content, filetype="pdf"
+    ) as pdf:
+        front = pdf[0]
+        info = front.get_image_info()[0]
+        rect = pymupdf.Rect(info["bbox"])
+        assert info["width"] == 1600
+        assert info["width"] * 72 / rect.width >= 299.99
+        assert pymupdf.Rect(54, 27, 585, 765).contains(rect)
+        pix = front.get_pixmap()
+        assert pix.pixel(300, int(rect.y0 + 15)) == (255, 0, 0)
+        assert pix.pixel(300, int(rect.y1 - 15)) == (0, 0, 255)
+        assert not pdf[1].get_images()
+    book["pages"] = []
+    assert client.put(path + "?revision=3", json=book).status_code == 422

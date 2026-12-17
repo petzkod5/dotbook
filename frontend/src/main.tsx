@@ -200,12 +200,17 @@ function Studio({
   }
   function remove() {
     const pages = book.pages.filter((p) => p !== page);
+    const print = { ...book.print };
+    if (!pages.some((p) => p.photo === page.photo)) {
+      if (print.front_photo === page.photo) print.front_photo = null;
+      if (print.back_photo === page.photo) print.back_photo = null;
+    }
     close();
     void action("Removing page", async () => {
       const response = await api<Project>(path + revision, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ...book, pages }),
+        body: JSON.stringify({ ...book, pages, print }),
       });
       accept(response, pages[Math.min(index, pages.length - 1)]?.id);
     });
@@ -688,7 +693,7 @@ function Studio({
               {book.print.landscape ? "Landscape" : "Portrait"}
               <br />
               {book.print.binding} on the {book.print.side} ·{" "}
-              {book.print.gutter}″ binding margin
+              {Math.max(book.print.gutter, book.print.margin)}″ binding margin
             </p>
             <p>
               {book.print.sides === "single"
@@ -708,8 +713,8 @@ function Studio({
               Download covers PDF
             </button>
             <small>
-              Covers use the first and last mosaics. Change trim, answer keys
-              and interior sections in Print.
+              Change cover artwork, trim, answer keys and interior sections in
+              Print.
             </small>
           </div>
         </Modal>

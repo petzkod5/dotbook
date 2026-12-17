@@ -90,7 +90,7 @@ def create_app(root: Path | None = None) -> FastAPI:
 
     @app.get("/api/books/{key}")
     def get(key: str):
-        book, revision, _ = store.get(key)
+        book, revision = store.get(key)
         return {"id": key, "revision": revision, "book": book}
 
     @app.put("/api/books/{key}")
@@ -104,7 +104,7 @@ def create_app(root: Path | None = None) -> FastAPI:
 
     @app.post("/api/books/{key}/photos")
     def upload(key: str, revision: int, files: list[UploadFile]):
-        book, _, _ = store.get(key, revision)
+        book, _ = store.get(key, revision)
         if len(files) + len(book.pages) > 100 or sum(f.size or 0 for f in files) > MAX_BOOK:
             raise ValueError("Use up to 100 pages and 500 MiB per book.")
         photos = {}
@@ -121,19 +121,14 @@ def create_app(root: Path | None = None) -> FastAPI:
     @app.get("/api/books/{key}/photos/{photo}")
     def image(key: str, photo: str, thumb: bool = False):
         return Response(
-            store.assets(key, "thumb" if thumb else "working", photo)[photo],
+            store.image(key, photo, thumb),
             media_type="image/jpeg" if thumb else "image/png",
         )
 
     @app.get("/api/books/{key}/preview/{page_id}")
     def preview(key: str, page_id: str, revision: int):
-        book, _, _ = store.get(key, revision)
-        page = next((p for p in book.pages if p.id == page_id), None)
-        if page is None:
-            raise Missing
-        working = store.assets(key, "working", page.photo)
-        thumbnails = store.assets(key, "thumb")
-        store.get(key, revision)
+        book, working, thumbnails, _ = store.snapshot(key, revision, page_id=page_id)
+        page = next(p for p in book.pages if p.id == page_id)
         markers = palette(book, thumbnails)
         result = convert(page, book, markers, working[page.photo])
         return {
@@ -146,17 +141,21 @@ def create_app(root: Path | None = None) -> FastAPI:
 
     @app.get("/api/books/{key}/export/{kind}")
     def export(key: str, kind: str, revision: int):
-        book, _, photos = store.get(key, revision, images=kind != "archive")
-        if kind == "archive":
-            originals = store.assets(key, "original")
-            store.get(key, revision)
-            return Response(pack(book, originals), media_type="application/zip")
-        if kind not in ("covers", "interior"):
+        if kind not in ("archive", "covers", "interior"):
             raise Missing
-        markers = palette(book, store.assets(key, "thumb"))
-        store.get(key, revision)
+        book, photos, thumbs, originals = store.snapshot(
+            key, revision, covers=kind == "covers", archive=kind == "archive"
+        )
+        if kind == "archive":
+            return Response(pack(book, originals), media_type="application/zip")
+        markers = palette(book, thumbs)
         return Response(
-            build_pdf(book.model_copy(update={"markers": markers}), photos, kind == "covers"),
+            build_pdf(
+                book.model_copy(update={"markers": markers}),
+                photos,
+                kind == "covers",
+                originals=originals,
+            ),
             media_type="application/pdf",
             headers={"Content-Disposition": f'attachment; filename="dotbook-{kind}.pdf"'},
         )

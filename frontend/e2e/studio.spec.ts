@@ -76,6 +76,9 @@ test("upload, edit and download a numbered PDF, then reopen", async ({
   await expect(page.getByRole("img", { name: "Adjusted photo" })).toBeVisible();
   await button(page, "Print").click();
   await page.getByLabel("Trim size").selectOption("A4");
+  await page
+    .getByRole("combobox", { name: "Front cover", exact: true })
+    .selectOption({ label: "Photo · Alpine Glow" });
   await button(page, "Puzzle").click();
   await expect(button(page, "Export PDF")).toBeEnabled();
   await button(page, "Export PDF").click();
@@ -84,6 +87,10 @@ test("upload, edit and download a numbered PDF, then reopen", async ({
   const pdf = await readFile(await (await download).path());
   expect(pdf.toString("ascii", 0, 5)).toBe("%PDF-");
   expect(pdf.length).toBeGreaterThan(40000);
+  await button(page, "Export PDF").click();
+  const covers = page.waitForEvent("download");
+  await button(page, "Download covers PDF").click();
+  expect((await covers).suggestedFilename()).toContain("covers.pdf");
   await page.reload();
   await expect(across).toHaveValue("47");
   await expect(button(page, "Offset")).toHaveAttribute("aria-pressed", "true");
