@@ -9,7 +9,7 @@ export default defineConfig({
     screenshot: "only-on-failure",
   },
   webServer: {
-    command: "python ../tests/serve_ui.py",
+    command: "uv run --locked python ../tests/serve_ui.py",
     url: "http://127.0.0.1:18739/api/health",
     timeout: 60000,
     gracefulShutdown: { signal: "SIGINT", timeout: 5000 },
