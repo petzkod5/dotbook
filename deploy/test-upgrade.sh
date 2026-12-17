@@ -41,9 +41,8 @@ studio() {
 claim() {
   kubectl -n proof get pvc studio-books -o jsonpath='{.metadata.uid}'
 }
-project=$(studio 'import json,urllib.request as u; print(json.load(u.urlopen("http://127.0.0.1:8000/api/books?example=true",data=b""))["id"])')
 pdf() {
-  studio "import hashlib,urllib.request as u; print(hashlib.sha256(u.urlopen('http://127.0.0.1:8000/api/books/$project/export/interior?revision=1').read()).hexdigest())"
+  studio "import hashlib,urllib.request as u; print(hashlib.sha256(u.urlopen('http://127.0.0.1:8000/api/print-proof.pdf').read()).hexdigest())"
 }
 original=$(pdf)
 uid=$(claim)

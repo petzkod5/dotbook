@@ -1,13 +1,13 @@
 {{- $cfg := .Values.ingress }}
 {{- if $cfg.enabled }}
-{{- $host := required "Set host to a private DNS name" .Values.host }}
+{{- $host := required "Set host to a DNS name" .Values.host }}
 {{- $name := include "dotbook.name" . }}
 {{- $meta := dict "root" . "annotations" $cfg.annotations }}
 {{- $port := .Values.service.port }}
 {{- if eq $cfg.provider "traefik" }}
 {{- $t := $cfg.traefik }}
 {{- $basic := printf "%s-auth" $name }}
-{{- if not $t.authMiddleware }}
+{{- if and (not $cfg.public) (not $t.authMiddleware) }}
 apiVersion: traefik.io/v1alpha1
 kind: Middleware
 metadata:
@@ -31,20 +31,26 @@ spec:
       {{- with $t.priority }}
       priority: {{ . }}
       {{- end }}
+      {{- if or (not $cfg.public) $t.middlewares }}
       middlewares:
+        {{- if not $cfg.public }}
         - name: {{ default $basic $t.authMiddleware | quote }}
+        {{- end }}
         {{- range $t.middlewares }}
         - name: {{ . | quote }}
         {{- end }}
+      {{- end }}
       services:
         - name: {{ $name | quote }}
           port: {{ $port }}
+  {{- if or (not $cfg.public) .Values.tlsSecret }}
   tls:
     secretName: {{ required "Set tlsSecret to an existing certificate secret" .Values.tlsSecret | quote }}
     {{- with $t.tlsOptions }}
     options:
       name: {{ . | quote }}
     {{- end }}
+  {{- end }}
 {{- else if eq $cfg.provider "kubernetes" }}
 apiVersion: networking.k8s.io/v1
 kind: Ingress
@@ -52,9 +58,11 @@ metadata:
   {{- include "dotbook.metadata" $meta | nindent 2 }}
 spec:
   ingressClassName: {{ required "Set ingress.className" $cfg.className | quote }}
+  {{- if or (not $cfg.public) .Values.tlsSecret }}
   tls:
     - hosts: [{{ $host | quote }}]
       secretName: {{ required "Set tlsSecret to the certificate secret" .Values.tlsSecret | quote }}
+  {{- end }}
   rules:
     - host: {{ $host | quote }}
       http:

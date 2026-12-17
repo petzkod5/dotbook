@@ -52,6 +52,7 @@
       "required": ["enabled", "provider", "traefik", "gateway", "externalAuth"],
       "properties": {
         "enabled": {"type": "boolean"},
+        "public": {"type": "boolean"},
         "provider": {"enum": ["traefik", "kubernetes", "gateway"]},
         "annotations": {"$ref": "#/definitions/strings"},
         "className": {"$ref": "#/definitions/optionalName"},
@@ -215,7 +216,7 @@
       "properties": {
         "enabled": {"type": "boolean"},
         "caConfigMap": {"$ref": "#/definitions/optionalName"},
-        "expectedStatus": {"enum": [301, 302, 303, 307, 308, 401, 403]},
+        "expectedStatus": {"enum": [200, 301, 302, 303, 307, 308, 401, 403]},
         "timeoutSeconds": {"$ref": "#/definitions/positive"}
       }
     }

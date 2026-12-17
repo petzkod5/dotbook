@@ -14,8 +14,8 @@
   {{- if and (eq $v.ingress.provider "gateway") (not $v.ingress.gateway.parentRefs) -}}
     {{- fail "Set ingress.gateway.parentRefs to an authenticated HTTPS listener." -}}
   {{- end -}}
-  {{- if not $v.ingress.externalAuth -}}
-    {{- fail "Ingress and Gateway routes require upstream authentication and HTTPS. Configure the controller, then set ingress.externalAuth=true." -}}
+  {{- if and (not $v.ingress.public) (not $v.ingress.externalAuth) -}}
+    {{- fail "Ingress and Gateway routes require upstream authentication and HTTPS. Configure the controller, then set ingress.externalAuth=true or ingress.public=true." -}}
   {{- end -}}
   {{- if and $v.networkPolicy.enabled (not $v.networkPolicy.ingressFrom) -}}
     {{- fail "Specify networkPolicy.ingressFrom for your authenticated controller." -}}
@@ -53,4 +53,7 @@
 {{- end -}}
 {{- range $container := concat $v.extraContainers $v.initContainers -}}
   {{- if eq $container.name "studio" -}}{{- fail "Container name studio is reserved." -}}{{- end -}}
+{{- end -}}
+{{- if and (not $v.ingress.public) (eq (int $v.tests.expectedStatus) 200) -}}
+  {{- fail "tests.expectedStatus=200 is only valid when ingress.public=true." -}}
 {{- end -}}

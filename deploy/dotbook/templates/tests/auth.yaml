@@ -26,7 +26,7 @@ spec:
         - |
           import http.client, os, ssl
           ctx = ssl.create_default_context(cafile=os.getenv("CA_BUNDLE"))
-          for path in ("/", "/api/health", "/api/books"):
+          for path in ("/", "/api/health", "/api/examples"):
               conn = http.client.HTTPSConnection(os.environ["HOST"], timeout=int(os.environ["TIMEOUT"]), context=ctx)
               conn.request("GET", path)
               status = conn.getresponse().status
