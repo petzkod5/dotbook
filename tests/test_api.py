@@ -37,9 +37,15 @@ def test_real_book_roundtrip(tmp_path):
             m["hex"] for m in preview["markers"]
         ]
     archive = client.get(path + "/export/archive?revision=3").content
-    assert ZipFile(BytesIO(archive)).read("photos/" + p["photo"]) == data
+    with ZipFile(BytesIO(archive)) as saved:
+        assert saved.read("photos/" + p["photo"]) == data
+        assert all(entry.date_time == (1980, 1, 1, 0, 0, 0) for entry in saved.infolist())
     copied = client.post("/api/import", files={"file": ("backup.dotbook", archive)}).json()
     assert copied["id"] != key and copied["book"] == client.get(path).json()["book"]
+    assert (
+        client.get("/api/books/" + copied["id"] + "/export/archive?revision=1").content
+        == archive
+    )
     assert client.post("/api/import", files={"file": ("broken", b"bad")}).status_code == 422
     assert client.delete(path + "?revision=3").status_code == 200
     assert client.get(path).status_code == 404

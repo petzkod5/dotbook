@@ -1,5 +1,5 @@
 from io import BytesIO
-from zipfile import ZIP_STORED, BadZipFile, ZipFile
+from zipfile import ZIP_STORED, BadZipFile, ZipFile, ZipInfo
 
 from .imaging import MAX_BYTES
 from .models import Book
@@ -9,9 +9,9 @@ from .repository import MAX_BOOK
 def pack(book: Book, originals: dict[str, bytes]) -> bytes:
     output = BytesIO()
     with ZipFile(output, "w") as z:
-        z.writestr("book.json", book.model_dump_json())
+        z.writestr(ZipInfo("book.json"), book.model_dump_json())
         for photo in sorted(book.photos):
-            z.writestr("photos/" + photo, originals[photo])
+            z.writestr(ZipInfo("photos/" + photo), originals[photo])
     return output.getvalue()
 
 
