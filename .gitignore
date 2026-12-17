@@ -221,3 +221,22 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# Private data and local proofs
+data/
+*.sqlite*
+*.db*
+*.dotbook
+*.pdf
+*.zip
+*.heic
+*.jpg
+*.jpeg
+*.webp
+*.png
+node_modules/
+playwright-report/
+test-results/
+.artifacts/
+.env.*
+!.env.example
