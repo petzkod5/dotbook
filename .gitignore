@@ -240,3 +240,6 @@ test-results/
 .artifacts/
 .env.*
 !.env.example
+
+# Original synthetic illustrations bundled with the example project
+!dotbook/examples/*.png

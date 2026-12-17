@@ -1,0 +1,142 @@
+import sqlite3
+from contextlib import contextmanager
+from pathlib import Path
+from time import time_ns
+
+from .imaging import decode
+from .models import Book, new_id
+
+
+class Conflict(Exception):
+    pass
+
+
+class Missing(Exception):
+    pass
+
+
+MAX_BOOK = 500 * 1024**2
+
+
+class Repository:
+    def __init__(self, root: Path):
+        root.mkdir(exist_ok=True, parents=True)
+        self.path = root / "studio.sqlite3"
+        with self.transaction() as db:
+            db.executescript("""
+                CREATE TABLE IF NOT EXISTS books(
+                  id TEXT PRIMARY KEY, manifest TEXT NOT NULL, revision INTEGER NOT NULL, modified INTEGER NOT NULL
+                );
+                CREATE TABLE IF NOT EXISTS photos(
+                  book TEXT REFERENCES books(id) ON DELETE CASCADE, id TEXT NOT NULL,
+                  original BLOB NOT NULL, working BLOB NOT NULL, thumb BLOB NOT NULL,
+                  PRIMARY KEY(book,id)
+                );
+            """)
+
+    @contextmanager
+    def transaction(self):
+        db = sqlite3.connect(self.path, timeout=15)
+        db.execute("PRAGMA foreign_keys=ON")
+        try:
+            with db:
+                db.execute("BEGIN")
+                yield db
+        finally:
+            db.close()
+
+    def listing(self):
+        with self.transaction() as db:
+            return [
+                {"id": i, "title": Book.model_validate_json(data).title}
+                for i, data in db.execute(
+                    "SELECT id, manifest FROM books ORDER BY modified DESC"
+                )
+            ]
+
+    def get(
+        self,
+        key: str,
+        revision: int | None = None,
+        images: bool = False,
+        selected: str | None = None,
+    ):
+        with self.transaction() as db:
+            row = db.execute(
+                "SELECT manifest, revision FROM books WHERE id=?", (key,)
+            ).fetchone()
+            if not row:
+                raise Missing
+            if revision is not None and row[1] != revision:
+                raise Conflict
+            book = Book.model_validate_json(row[0])
+            photos = {}
+            if images:
+                photos = dict(
+                    db.execute(
+                        """
+                    SELECT id,CASE WHEN ? IS NULL OR id=? THEN working ELSE thumb END
+                    FROM photos WHERE book=?""",
+                        (selected, selected, key),
+                    )
+                )
+            return book, row[1], photos
+
+    def assets(self, key: str, kind: str, photo: str | None = None):
+        if kind not in {"working", "original", "thumb"}:
+            raise ValueError("Invalid image format.")
+        with self.transaction() as db:
+            rows = dict(
+                db.execute(
+                    f"SELECT id,{kind} FROM photos WHERE book=? AND (? IS NULL OR id=?)",
+                    (key, photo, photo),
+                )
+            )
+            if photo and not rows:
+                raise Missing
+            return rows
+
+    def save(
+        self,
+        book: Book,
+        key: str | None = None,
+        revision: int = 0,
+        uploads: dict[str, bytes] | None = None,
+    ):
+        if len(book.pages) > 100:
+            raise ValueError("A book supports up to 100 pages.")
+        records = [(pid, blob, *decode(blob)) for pid, blob in (uploads or {}).items()]
+        with self.transaction() as db:
+            if key is None:
+                key = new_id()
+                db.execute(
+                    "INSERT INTO books VALUES(?,?,?,?)",
+                    (key, book.model_dump_json(), 1, time_ns()),
+                )
+            elif not db.execute(
+                "UPDATE books SET manifest=?,revision=revision+1,modified=? WHERE id=? AND revision=?",
+                (book.model_dump_json(), time_ns(), key, revision),
+            ).rowcount:
+                raise Conflict
+            db.executemany(
+                "INSERT INTO photos VALUES(?,?,?,?,?)", [(key, *rec) for rec in records]
+            )
+            sizes = dict(
+                db.execute("SELECT id,length(original) FROM photos WHERE book=?", (key,))
+            )
+            if not book.photos <= sizes.keys():
+                raise ValueError("A page references a missing photo.")
+            if sum(sizes[i] for i in book.photos) > MAX_BOOK:
+                raise ValueError("Source photos exceed 500 MiB per book.")
+            db.executemany(
+                "DELETE FROM photos WHERE book=? AND id=?",
+                [(key, i) for i in sizes.keys() - book.photos],
+            )
+        return {"id": key, "revision": revision + 1, "book": book}
+
+    def delete(self, key: str, revision: int):
+        with self.transaction() as db:
+            if not db.execute(
+                "DELETE FROM books WHERE id=? AND revision=?", (key, revision)
+            ).rowcount:
+                raise Conflict

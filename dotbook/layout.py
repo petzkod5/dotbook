@@ -1,0 +1,97 @@
+"""Coordinates in points measured from the top left of the trimmed sheet."""
+
+from dataclasses import dataclass
+from math import sqrt
+
+from reportlab.lib.pagesizes import A4, A5, letter
+
+from .models import Page, Print
+
+
+@dataclass(frozen=True)
+class Sheet:
+    width: float
+    height: float
+    left: float
+    top: float
+    right: float
+    bottom: float
+
+    @property
+    def w(self) -> float:
+        return self.right - self.left
+
+    @property
+    def h(self) -> float:
+        return self.bottom - self.top
+
+
+def sheet(style: Print, reverse: bool = False) -> Sheet:
+    dimensions = {
+        "Letter": letter,
+        "A4": A4,
+        "A5": A5,
+        "8 × 8": (576, 576),
+        "Custom": (72 * style.width, 72 * style.height),
+    }
+    w, h = sorted(dimensions[style.paper], reverse=style.landscape)
+    side: str = style.side
+    if reverse:
+        side = {"left": "right", "right": "left", "top": "bottom", "bottom": "top"}[side]
+    left, t, r, b = (
+        72 * (max(style.gutter, style.margin) if key == side else style.margin)
+        for key in ("left", "top", "right", "bottom")
+    )
+    return Sheet(w, h, left, t, w - r, h - b)
+
+
+@dataclass(frozen=True)
+class Grid:
+    cols: int
+    rows: int
+    pitch: float
+    step: float
+    diameter: float
+    width: float
+    height: float
+    font: float
+    stagger: bool
+    legend_cols: int
+
+    def center(self, col: int, row: int) -> tuple[float, float]:
+        return (
+            (col + 0.5 + (0.5 if self.stagger and row % 2 else 0)) * self.pitch,
+            0.5 * self.pitch + row * self.step,
+        )
+
+
+def grid(page: Page, style: Print, count: int) -> Grid:
+    area = sheet(style)
+    edit = page.edit
+    stagger = edit.shape in ("staggered", "hexagon")
+    cols = edit.columns
+    keys = min(12, int(area.w // 32))
+    legend = (10 + 17 * ((count + keys - 1) // keys)) if page.legend else 0
+    available = area.h - 26 - legend
+    pitch = area.w / (cols + (0.5 if stagger else 0))
+    step = pitch * (sqrt(3) / 2 if stagger else 1)
+    rows = int((available - pitch) // step) + 1
+    if rows < 2:
+        raise ValueError("Too little space for dots. Reduce margins or hide the legend.")
+    # A full stroke sits outside the diameter shared by neighboring cells.
+    diameter = min(pitch * edit.size, pitch - style.outline - 0.1)
+    font = min(
+        style.font, (diameter - style.outline) * (0.51 if edit.shape == "hexagon" else 0.58)
+    )
+    return Grid(
+        cols,
+        rows,
+        pitch,
+        step,
+        diameter,
+        area.w,
+        pitch + (rows - 1) * step,
+        font,
+        stagger,
+        keys,
+    )
