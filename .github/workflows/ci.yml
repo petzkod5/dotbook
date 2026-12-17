@@ -7,7 +7,8 @@ env:
 jobs:
   verify:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    # Python 3.15 builds scikit-image from source both on the runner and in Docker.
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7.0.1
         with:
