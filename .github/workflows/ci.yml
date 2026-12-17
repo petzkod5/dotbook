@@ -24,4 +24,5 @@ jobs:
         working-directory: frontend
       - run: npx playwright install --with-deps chromium && npm run e2e
         working-directory: frontend
+      - run: ./deploy/check-chart.sh
       - run: docker build -t dotbook:test .
