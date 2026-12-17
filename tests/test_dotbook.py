@@ -62,7 +62,8 @@ def test_shared_palette():
 @pytest.mark.parametrize("fmt", ["HEIF", "JPEG", "PNG", "WEBP"])
 def test_formats(fmt):
     working, _ = decode(solid("red", fmt))
-    assert Image.open(BytesIO(working)).getpixel((0, 0))[0] > 235
+    with Image.open(BytesIO(working)) as image:
+        assert np.asarray(image)[0, 0, 0] > 235
 
 
 def test_orientation_background_and_crop():
@@ -73,8 +74,8 @@ def test_orientation_background_and_crop():
     photo.save(data, "JPEG", exif=exif)
     assert Image.open(BytesIO(decode(data.getvalue())[0])).size == (40, 100)
     ImageDraw.Draw(photo).rectangle((0, 0, 48, 39), fill="red")
-    assert adjust(encode(photo), Edit(x=0), 1).getpixel((100, 100))[1] == 0
-    assert adjust(encode(photo), Edit(x=1), 1).getpixel((100, 100))[1] == 255
+    assert adjust(encode(photo), Edit(x=0), 1).getpixel((100, 100)) == (255, 0, 0)
+    assert adjust(encode(photo), Edit(x=1), 1).getpixel((100, 100)) == (255, 255, 255)
     edited = adjust(solid("white"), Edit(background="#000000", faces=True, simplify=0.5), 1)
     assert edited.getbbox() is None
     with pytest.raises(ValueError):
