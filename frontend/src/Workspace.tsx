@@ -22,7 +22,7 @@ const modes = {
   Puzzle: TextAaIcon,
   Compare: SquareSplitHorizontalIcon,
 };
-type Mode = keyof typeof modes;
+export type Mode = keyof typeof modes;
 function Art({
   result,
   page,
@@ -97,6 +97,8 @@ function Art({
 }
 
 interface Props {
+  mode: Mode;
+  setMode: (mode: Mode) => void;
   page: Page | undefined;
   result: Preview | undefined;
   source: string;
@@ -107,6 +109,8 @@ interface Props {
   expand: () => void;
 }
 export function Workspace({
+  mode,
+  setMode,
   page,
   result,
   source,
@@ -116,7 +120,6 @@ export function Workspace({
   focus,
   expand,
 }: Props): JSX.Element {
-  const [mode, setMode] = useState<Mode>("Mosaic");
   const [zoom, setZoom] = useState(1);
   const [offset, setOffset] = useState({ x: 0, y: 0 });
   const dragRef = useRef<{ x: number; y: number } | null>(null);
@@ -238,11 +241,13 @@ export function Workspace({
             {mode !== "Original" && result && (
               <div className="paper" style={paper}>
                 {mode === "Adjusted" ? (
-                  <img
-                    src={result.processed}
-                    alt="Adjusted preview"
-                    draggable={false}
-                  />
+                  result.processed !== null && (
+                    <img
+                      src={result.processed}
+                      alt="Adjusted preview"
+                      draggable={false}
+                    />
+                  )
                 ) : (
                   <Art
                     page={page}

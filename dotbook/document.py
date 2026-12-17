@@ -7,16 +7,19 @@ from textwrap import wrap
 from unicodedata import bidirectional, normalize
 
 from PIL import Image, ImageOps
+from reportlab import rl_config
 from reportlab.lib.colors import HexColor
 from reportlab.lib.utils import ImageReader
 from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfbase.ttfonts import TTFont
 from reportlab.pdfgen.canvas import Canvas
 
-from .imaging import Mosaic, convert, palette
+from .imaging import Cells, convert, palette
 from .layout import MIN_FONT, Sheet, sheet
 from .models import Book, Page, Shape
 
+# ReportLab creates this setting dynamically. Binary downloads need no ASCII85 wrapper.
+rl_config.useA85 = 0  # ty: ignore[missing-attribute]
 fonts = Path(__file__).parent / "fonts"
 for name, filename in [("StudioSans", "DejaVuSans.ttf"), ("Bold", "DejaVuSans-Bold.ttf")]:
     pdfmetrics.registerFont(TTFont(name, str(fonts / filename)))
@@ -107,9 +110,11 @@ class Compositor:
         self.originals = originals or {}
         self.combined = combined
         self.markers = palette(book, photos)
+        self.rendered: dict[str, Cells] = {}
         self.trim = sheet(self.style)
         self.bleed = self.style.bleed * 72
         size = (self.trim.width + self.bleed * 2, self.trim.height + self.bleed * 2)
+        self.page_height = size[1]
         self.output = BytesIO()
         self.c = Canvas(
             self.output,
@@ -134,21 +139,52 @@ class Compositor:
         if self.style.sides == "blanks" or (self.combined and self.style.sides == "single"):
             self.c.showPage()
 
-    def render(self, page: Page) -> Mosaic:
-        return convert(page, self.book, self.markers, self.photos[page.photo])
+    def render(self, page: Page) -> Cells:
+        if page.id not in self.rendered:
+            mosaic = convert(page, self.book, self.markers, self.photos[page.photo])
+            # Keep only the cells for keys and covers, never the processed photo.
+            self.rendered[page.id] = Cells(mosaic.grid, mosaic.indices)
+        return self.rendered[page.id]
+
+    def draw_cells(self, page: Page, mosaic: Cells, *, filled: bool) -> None:
+        c = self.c
+        g = mosaic.grid
+        radius = g.diameter / 2
+        pad = radius + 2
+        forms = []
+        for i, marker in enumerate(self.markers):
+            # The marker table and ink settings are constant within this PDF.
+            name = f"cell-{int(filled)}-{page.edit.shape}-{g.diameter}-{g.font}-{i}"
+            forms.append(name)
+            if c.hasForm(name):
+                continue
+            c.beginForm(name, -pad, -pad, pad, pad)
+            # ReportLab includes the top-down page transform inside every form as well.
+            c.transform(1, 0, 0, -1, 0, self.page_height)
+            if filled:
+                c.setFillColor(HexColor(marker.hex))
+            cell(c, page.edit.shape, 0, 0, radius, fill=filled)
+            if not filled:
+                c.setFont("StudioSans", g.font)
+                c.drawCentredString(0, g.font * 0.36, f"{i + 1:02}")
+            c.endForm()
+
+        for row, indices in enumerate(mosaic.indices):
+            for col, index in enumerate(indices):
+                x, y = g.center(col, row)
+                # Isolate each translation to prevent rounding drift across the row.
+                c.addLiteral(f"q 1 0 0 1 {x:.6f} {y:.6f} cm")
+                c.doForm(forms[index])
+                c.addLiteral("Q")
 
     def artwork(self, page: Page, x: float, y: float, w: float, h: float) -> None:
         mosaic = self.render(page)
         g = mosaic.grid
         scale = min(w / g.width, h / g.height)
-        colors = [HexColor(m.hex) for m in self.markers]
         self.c.saveState()
         self.c.translate(x + (w - scale * g.width) / 2, y + (h - scale * g.height) / 2)
         self.c.scale(scale, scale)
-        for row, indices in enumerate(mosaic.indices):
-            for col, index in enumerate(indices):
-                self.c.setFillColor(colors[index])
-                cell(self.c, page.edit.shape, *g.center(col, row), g.diameter / 2, fill=True)
+        self.draw_cells(page, mosaic, filled=True)
         self.c.restoreState()
 
     def cover(self, *, back: bool) -> None:
@@ -215,14 +251,10 @@ class Compositor:
         self.c.setLineJoin(1)
         self.c.setStrokeGray(0.62)
         self.c.setFillGray(1 - self.style.opacity)
-        self.c.setFont("StudioSans", g.font)
-        for row, indices in enumerate(mosaic.indices):
-            for col, index in enumerate(indices):
-                x, y = g.center(col, row)
-                x += area.left + (area.w - g.width) / 2
-                y += area.top + 26
-                cell(self.c, page.edit.shape, x, y, g.diameter / 2, fill=False)
-                self.c.drawCentredString(x, y + g.font * 0.36, f"{int(index) + 1:02}")
+        self.c.saveState()
+        self.c.translate(area.left + (area.w - g.width) / 2, area.top + 26)
+        self.draw_cells(page, mosaic, filled=False)
+        self.c.restoreState()
         if page.legend:
             self.c.setLineWidth(0.4)
             for i, m in enumerate(self.markers):

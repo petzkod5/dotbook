@@ -45,7 +45,7 @@ import {
 import { Palette } from "./Palette";
 import { Divider, Dropdown, Item, Modal } from "./ui";
 import { useBook } from "./useBook";
-import { Workspace } from "./Workspace";
+import { type Mode, Workspace } from "./Workspace";
 
 type Entry = Pick<Project, "id"> & { title: string };
 const list = () => api<Entry[]>("books");
@@ -131,6 +131,7 @@ function Studio({
   dark: boolean;
   toggle: () => void;
 }): JSX.Element {
+  const [mode, setMode] = useState<Mode>("Mosaic");
   const {
     book,
     page,
@@ -146,7 +147,7 @@ function Studio({
     fail,
     busy,
     updating,
-  } = useBook(initial);
+  } = useBook(initial, mode === "Adjusted");
   const [projects, setProjects] = useState<Entry[]>([]);
   const [modal, setModal] = useState("");
   const [pending, setPending] = useState("");
@@ -677,6 +678,8 @@ function Studio({
         </button>
       </aside>
       <Workspace
+        mode={mode}
+        setMode={setMode}
         page={page}
         source={page ? photoUrl(initial.id, page) : ""}
         result={result}

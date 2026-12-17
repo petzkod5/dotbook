@@ -26,7 +26,7 @@ export interface BookSession {
   path: string;
 }
 
-export function useBook(initial: Project): BookSession {
+export function useBook(initial: Project, adjusted: boolean): BookSession {
   const [book, setBook] = useState(initial.book);
   const [selected, setSelected] = useState(initial.book.pages[0]?.id);
   const [saved, setSaved] = useState(initial);
@@ -110,14 +110,22 @@ export function useBook(initial: Project): BookSession {
     return () => window.removeEventListener("beforeunload", warn);
   }, [dirty, saving]);
   const pageId = page?.id;
+  const result = preview?.page === pageId ? preview?.data : undefined;
+  const ready =
+    preview?.page === pageId &&
+    preview?.revision === saved.revision &&
+    (!adjusted || result?.processed != null);
   useEffect(() => {
-    if (!pageId || dirty || saving || error) {
+    if (!pageId || dirty || saving || error || ready) {
       return;
     }
     const controller = new AbortController();
-    api<Preview>(`${path}/preview/${pageId}?revision=${saved.revision}`, {
-      signal: controller.signal,
-    })
+    api<Preview>(
+      `${path}/preview/${pageId}?revision=${saved.revision}&processed=${String(adjusted)}`,
+      {
+        signal: controller.signal,
+      },
+    )
       .then((data) => {
         if (!controller.signal.aborted) {
           setPreview({ data, page: pageId, revision: saved.revision });
@@ -129,8 +137,7 @@ export function useBook(initial: Project): BookSession {
         }
       });
     return () => controller.abort();
-  }, [pageId, saved.revision, path, dirty, saving, error]);
-  const result = preview?.page === pageId ? preview?.data : undefined;
+  }, [pageId, saved.revision, path, dirty, saving, error, ready, adjusted]);
   return {
     book,
     change,
@@ -144,8 +151,7 @@ export function useBook(initial: Project): BookSession {
     redo: future.length ? redo : undefined,
     busy: dirty || saving,
     result,
-    updating:
-      dirty || saving || !result || preview?.revision !== saved.revision,
+    updating: dirty || saving || !ready,
     path,
   };
 }

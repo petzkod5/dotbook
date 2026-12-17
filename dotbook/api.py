@@ -30,7 +30,7 @@ class Preview(TypedDict):
     markers: list[Marker]
     grid: Grid
     indices: list[list[int]]
-    processed: str
+    processed: str | None
 
 
 class Preflight(TypedDict):
@@ -165,7 +165,9 @@ def image(store: Store, key: str, photo: str, *, thumb: bool = False) -> Respons
 
 
 @router.get("/books/{key}/preview/{page_id}")
-def preview(store: Store, key: str, page_id: str, revision: int) -> Preview:
+def preview(
+    store: Store, key: str, page_id: str, revision: int, *, processed: bool = True
+) -> Preview:
     book, working, thumbnails, _ = store.snapshot(
         key, revision, kind="preview", page_id=page_id
     )
@@ -183,7 +185,11 @@ def preview(store: Store, key: str, page_id: str, revision: int) -> Preview:
         "markers": markers,
         "grid": result.grid,
         "indices": result.indices.tolist(),
-        "processed": "data:image/png;base64," + b64encode(encode(result.processed)).decode(),
+        "processed": (
+            "data:image/png;base64," + b64encode(encode(result.processed)).decode()
+            if processed
+            else None
+        ),
     }
 
 

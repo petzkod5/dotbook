@@ -13,6 +13,8 @@ Milestones 1–4 are implemented in [the Studio PR](https://github.com/petzkod5/
 
 The [0.2 chart](../deploy/dotbook/README.md) adds deployment profiles, snapshot rotation, validated values and a packaged Helm 3 and 4 test matrix. Keep one writer for each SQLite volume.
 
+The [runtime improvements](architecture.md#preview-and-export-performance) cover indexed thumbnail reads, automatic palette reuse, deferred adjusted previews and reusable vector cells. Regression tests check upgrades from the previous SQLite schema, marker changes across pages, revision handling and matching puzzle and answer cells. The 50-puzzle benchmark remains opt-in.
+
 ### Deferred physical verification · [#1](https://github.com/petzkod5/dotbook/issues/1)
 
 The software and digital proofs are available. The following measurements require a real bound print and real pens. No printer preset has physical approval.

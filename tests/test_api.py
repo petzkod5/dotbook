@@ -1,5 +1,6 @@
 from io import BytesIO
 from pathlib import Path
+from unittest.mock import patch
 from zipfile import ZipFile
 
 import pymupdf
@@ -8,6 +9,32 @@ from PIL import Image
 
 from dotbook.api import create_app
 from dotbook.imaging import encode
+
+
+def test_compact_preview_skips_encoding_and_keeps_the_same_cells(tmp_path: Path) -> None:
+    client = TestClient(create_app(tmp_path))
+    project = client.post("/api/books?example=true").json()
+    book = project["book"]
+    path = "/api/books/" + project["id"]
+    url = path + "/preview/" + book["pages"][0]["id"] + "?revision=1"
+    with patch("dotbook.api.encode", wraps=encode) as encoder:
+        compact = client.get(url + "&processed=false")
+        compact.raise_for_status()
+        encoder.assert_not_called()
+        full = client.get(url + "&processed=true")
+        full.raise_for_status()
+        encoder.assert_called_once()
+    assert full.json()["processed"].startswith("data:image/png;base64,")
+    assert compact.json() == {**full.json(), "processed": None}
+    assert client.get(url).content == full.content
+    assert len(compact.content) < len(full.content) // 4
+
+    book["pages"][1]["edit"]["brightness"] = 0.4
+    client.put(path + "?revision=1", json=book).raise_for_status()
+    assert client.get(url + "&processed=false").status_code == 409
+    assert client.get(url + "&processed=true").status_code == 409
+    latest = client.get(url.replace("revision=1", "revision=2") + "&processed=false")
+    assert latest.json()["markers"] != compact.json()["markers"]
 
 
 def test_real_book_roundtrip(tmp_path: Path) -> None:

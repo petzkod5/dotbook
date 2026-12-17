@@ -69,6 +69,57 @@ test("inspect the example, switch modes and check tablet controls", async ({
   expect(errors).toEqual([]);
 });
 
+test("load the adjusted PNG only for the selected page and revision", async ({
+  page,
+}) => {
+  await page.request.post("/api/books?example=true");
+  const requests: URL[] = [];
+  page.on("request", (request) => {
+    const url = new URL(request.url());
+    if (url.pathname.includes("/preview/")) {
+      requests.push(url);
+    }
+  });
+  await start(page);
+  for (const mode of ["Original", "Compare", "Puzzle"]) {
+    await button(page, mode).click();
+  }
+  await expect(
+    page.getByRole("img", { name: "Numbered puzzle" }),
+  ).toBeVisible();
+  expect(requests.map((url) => url.searchParams.get("processed"))).toEqual([
+    "false",
+  ]);
+
+  const adjusted = page.getByRole("img", { name: "Adjusted preview" });
+  await button(page, "Adjusted").click();
+  await expect(adjusted).toHaveAttribute("src", /^data:image\/png;base64,/);
+  const first = await adjusted.evaluate((image: HTMLImageElement) => image.src);
+  await button(page, "Mosaic").first().click();
+  await button(page, "Adjusted").click();
+  await expect(adjusted).toHaveAttribute("src", first);
+  expect(requests).toHaveLength(2);
+
+  await button(page, "The Red Fox Page 02").click();
+  await expect(adjusted).toHaveAttribute("src", /^data:image\/png;base64,/);
+  await expect(adjusted).not.toHaveAttribute("src", first);
+  const second = await adjusted.evaluate(
+    (image: HTMLImageElement) => image.src,
+  );
+  await button(page, "Photo").click();
+  await page.getByRole("slider", { name: "Crop zoom" }).press("ArrowRight");
+  await expect(adjusted).not.toHaveAttribute("src", second);
+  await adjusted.evaluate((image: HTMLImageElement) => image.decode());
+  expect(
+    requests.slice(1).map((url) => url.searchParams.get("processed")),
+  ).toEqual(["true", "true", "true"]);
+  expect(requests[1]?.pathname).not.toBe(requests[2]?.pathname);
+  expect(requests[2]?.searchParams.get("revision")).not.toBe(
+    requests[3]?.searchParams.get("revision"),
+  );
+  await expect(page.getByRole("alert")).toHaveCount(0);
+});
+
 test("upload, edit and download a numbered PDF, then reopen", async ({
   page,
 }) => {

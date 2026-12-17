@@ -9,7 +9,7 @@ from pydantic import ValidationError
 from skimage.data import chelsea
 
 from dotbook.document import build_pdf
-from dotbook.imaging import adjust, convert, decode, encode, match, palette
+from dotbook.imaging import _auto_colors, adjust, convert, decode, encode, match, palette
 from dotbook.layout import grid, sheet
 from dotbook.models import Book, Edit, Marker, Page, Paper, Print, Shape, Side, new_id
 
@@ -66,6 +66,34 @@ def test_shared_palette() -> None:
         assert markers[m.indices[0, 0]].rgb == Image.open(BytesIO(images[p.photo])).getpixel(
             (0, 0)
         )
+
+
+def test_auto_palette_reuses_samples_and_returns_fresh_markers() -> None:
+    book, page = project(colors=2)
+    other = Page(photo=new_id(), name="Second")
+    book.pages.append(other)
+    images = {page.photo: solid("red"), other.photo: solid("blue")}
+    _auto_colors.cache_clear()
+    first = palette(book, images)
+    first[0].hex = "#FFFFFF"
+    book.title = "A new title"
+    assert {m.hex for m in palette(book, images)} == {"#FF0000", "#0000FF"}
+    assert _auto_colors.cache_info().hits == 1
+
+    other.edit.brightness = 0.5
+    changed = palette(book, images)
+    assert all(m.hex != "#0000FF" for m in changed)
+    images[other.photo] = solid("lime")
+    assert any(m.rgb[1] > 100 for m in palette(book, images))
+    book.colors = 3
+    book.pages.append(Page(photo=other.photo, name="Duplicate"))
+    assert len(palette(book, images)) == 3
+    book.colors = 2
+    assert len(palette(book, images)) == 2
+    assert _auto_colors.cache_info().misses == 5
+    book.markers = changed
+    assert palette(book, {}) == changed
+    assert _auto_colors.cache_info().misses == 5
 
 
 @pytest.mark.parametrize("fmt", ["HEIF", "JPEG", "PNG", "WEBP"])

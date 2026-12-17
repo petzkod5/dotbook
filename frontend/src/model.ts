@@ -76,7 +76,7 @@ export interface Project {
 export interface Preview {
   markers: Marker[];
   indices: number[][];
-  processed: string;
+  processed: string | null;
   selection: string | null;
   grid: {
     cols: number;

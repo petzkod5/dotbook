@@ -17,6 +17,8 @@ Use `.env.example` as a reference. Compose reads the port from the shell or loca
 
 Use the project's folder menu to export portable projects before upgrades. A `.dotbook` file is an unencrypted ZIP with a versioned JSON manifest and original files. Import creates a new book and rebuilds working images. Retain an exported PDF and a fixed palette to reproduce previously printed assignments after an engine upgrade.
 
+On the first start with an older database, Studio creates the `photos_book_id_thumb` index automatically. This takes a SQLite write lock and can delay readiness while SQLite scans the photos. Allow disk space for an extra copy of the thumbnails and temporary index construction. Originals, working images, manifests and revisions stay unchanged. A previous Studio version can use the indexed database.
+
 For a complete snapshot, the CLI uses the online SQLite backup API. It checks database integrity, foreign keys, manifests and photo references. It publishes only to a new file. Omit the path to use stdout for save or stdin for restore. Use a private destination outside the checkout. Avoid a terminal on the binary stream.
 
 ```sh
