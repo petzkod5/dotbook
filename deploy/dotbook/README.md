@@ -112,4 +112,4 @@ The log prints the snapshot filename. The backup PVC holds `<namespace>/<release
 
 ## Packaging
 
-From the repository root, with Helm on PATH and Python development dependencies installed, run `./deploy/check-chart.sh`. Set `KUBECONFORM=1` for network-backed Kubernetes and CRD schema checks and `CHART_OUTPUT` to an absolute output directory for the tested archive. CI verifies Helm 3 and 4 and attaches a chart artifact. For an operator-managed OCI release, push the tested archive with `helm push PATH_TO_TGZ oci://REGISTRY/CHARTS`. Publish the corresponding Studio image separately and set its digest in the private deployment values.
+From the repository root, with Helm and uv on PATH, run `./deploy/check-chart.sh`. Set `KUBECONFORM=1` for network-backed Kubernetes and CRD schema checks and `CHART_OUTPUT` to an absolute output directory for the tested archive. CI verifies Helm 3 and 4 and attaches a chart artifact. For an operator-managed OCI release, push the tested archive with `helm push PATH_TO_TGZ oci://REGISTRY/CHARTS`. Publish the corresponding Studio image separately and set its digest in the private deployment values.

@@ -1,5 +1,7 @@
 **
-!requirements.txt
+!pyproject.toml
+!uv.lock
+!.python-version
 !dotbook/
 !dotbook/*.py
 !dotbook/examples/

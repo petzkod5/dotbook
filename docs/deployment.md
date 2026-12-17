@@ -89,9 +89,9 @@ Install the prior image pointing at that claim with `--set-string storage.existi
 
 ## Release checks
 
-Run `./deploy/check-chart.sh` with the development dependencies and Helm installed. Set `KUBECONFORM=1` to check the Kubernetes, Gateway and Traefik schemas. The script tests the packaged archive. It does not need cluster access.
+Run `./deploy/check-chart.sh` with uv and Helm installed. The script uses only the locked Helm test dependencies in an isolated environment. Set `KUBECONFORM=1` to check the Kubernetes, Gateway and Traefik schemas. The script tests the packaged archive. It does not need cluster access.
 
-The Linux CI job also builds `dotbook:test` and runs `./deploy/test-upgrade.sh` against a disposable kind cluster. It uses a temporary kubeconfig, the original 0.1.0 chart from Git history and the same current application image on both sides. It requires Docker, Helm 3.22.2, kind 0.33.0, kubectl, Git, Python, curl and sha256sum. It checks delayed PVC binding, a sample project's PDF, a manual snapshot job, rollback and PVC retention. Only the Traefik resource definitions are installed there. HTTPS and NetworkPolicy enforcement need an ingress controller and enforcing CNI as described above.
+The Linux CI job also builds `dotbook:test` and runs `./deploy/test-upgrade.sh` against a disposable kind cluster. It uses a temporary kubeconfig, the original 0.1.0 chart from Git history and the same current application image on both sides. It requires Docker, Helm 3.22.2, kind 0.33.0, kubectl 1.38.0, Git, curl and sha256sum. It checks delayed PVC binding, a sample project's PDF, a manual snapshot job, rollback and PVC retention. Only the Traefik resource definitions are installed there. HTTPS and NetworkPolicy enforcement need an ingress controller and enforcing CNI as described above.
 
 ## Acceptance evidence
 
