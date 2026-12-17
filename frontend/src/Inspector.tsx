@@ -1,33 +1,59 @@
-import { useState } from "react";
 import {
-  ArrowCounterClockwise,
-  CaretDown,
-  CirclesFour,
-  FadersHorizontal,
-  FileText,
-  SlidersHorizontal,
-  Swatches,
+  ArrowCounterClockwiseIcon,
+  CaretDownIcon,
+  CirclesFourIcon,
+  FadersHorizontalIcon,
+  FileTextIcon,
+  SlidersHorizontalIcon,
+  SwatchesIcon,
 } from "@phosphor-icons/react";
+import { type JSX, useState } from "react";
+
 import {
   type Book,
-  type Page,
   type Edit,
-  type Print,
-  type Preview,
   number,
+  type Page,
+  type Preview,
+  type Print,
+  rgb,
 } from "./model";
-import { SubjectBox, inset } from "./SubjectBox";
-import { Slider, Toggle, Select } from "./ui";
+import { inset, SubjectBox } from "./SubjectBox";
+import { Select, Slider, Toggle } from "./ui";
 
-type Props = {
-  page?: Page;
+const adjustments = [
+  { key: "brightness", label: "Brightness", min: 25, max: 200 },
+  { key: "contrast", label: "Contrast", min: 25, max: 200 },
+  { key: "saturation", label: "Saturation", min: 0, max: 200 },
+  { key: "sharpness", label: "Sharpness", min: 0, max: 300 },
+  { key: "simplify", label: "Simplify", min: 0, max: 100 },
+] as const;
+const margins = [
+  { key: "gutter", label: "Binding margin", min: 0.5, max: 1.5 },
+  { key: "margin", label: "Other margins", min: 0.25, max: 1 },
+  { key: "bleed", label: "Bleed", min: 0, max: 0.25 },
+] as const;
+/** Dark text on light swatches, using Rec. 601 luma. */
+function ink(hex: string) {
+  const [r, g, b] = rgb(hex);
+  return 0.299 * r + 0.587 * g + 0.114 * b > 149 ? "#192429" : "white";
+}
+
+interface Props {
+  page: Page | undefined;
   book: Book;
-  result?: Preview;
+  result: Preview | undefined;
   change: (patch: Partial<Book>, continuous?: boolean) => void;
   palette: () => void;
-};
-export function Inspector({ page, book, result, change, palette }: Props) {
-  const [tab, show] = useState("Mosaic");
+}
+export function Inspector({
+  page,
+  book,
+  result,
+  change,
+  palette,
+}: Props): JSX.Element {
+  const [tab, setTab] = useState("Mosaic");
   const edit = page?.edit ?? book.defaults;
   const g = result?.grid;
   const colors = book.markers.length ? book.markers : (result?.markers ?? []);
@@ -39,25 +65,32 @@ export function Inspector({ page, book, result, change, palette }: Props) {
   }
   function tune(patch: Partial<Edit>, continuous = false) {
     const next = { ...edit, ...patch };
-    if (page) update({ edit: next }, continuous);
-    else change({ defaults: next }, continuous);
+    if (page) {
+      update({ edit: next }, continuous);
+    } else {
+      change({ defaults: next }, continuous);
+    }
   }
   const diameter = ((g?.diameter ?? 0) * 25.4) / 72;
   const space = (((g?.pitch ?? 0) - (g?.diameter ?? 0)) * 25.4) / 72;
-  const print = (patch: Partial<Print>, continuous = false) =>
+  const print = (patch: Partial<Print>, continuous = false) => {
     change({ print: { ...book.print, ...patch } }, continuous);
+  };
   return (
     <aside className="inspector">
       <nav className="tabs row">
         {Object.entries({
-          Mosaic: CirclesFour,
-          Photo: SlidersHorizontal,
-          Print: FileText,
+          Mosaic: CirclesFourIcon,
+          Photo: SlidersHorizontalIcon,
+          Print: FileTextIcon,
         }).map(([key, Icon]) => (
           <button
+            type="button"
             key={key}
             aria-pressed={tab === key}
-            onClick={() => show(key)}
+            onClick={() => {
+              setTab(key);
+            }}
           >
             <Icon />
             {key}
@@ -71,6 +104,7 @@ export function Inspector({ page, book, result, change, palette }: Props) {
               <h3 className="row spread">
                 Dot grid
                 <button
+                  type="button"
                   title="Reset grid"
                   aria-label="Reset grid"
                   className="icon"
@@ -86,18 +120,19 @@ export function Inspector({ page, book, result, change, palette }: Props) {
                     })
                   }
                 >
-                  <ArrowCounterClockwise />
+                  <ArrowCounterClockwiseIcon />
                 </button>
               </h3>
               <div className="shapes">
                 {(["circle", "staggered", "square", "hexagon"] as const).map(
                   (shape) => (
                     <button
+                      type="button"
                       key={shape}
                       aria-pressed={edit.shape === shape}
                       onClick={() => tune({ shape })}
                     >
-                      <span className={"pattern " + shape}>
+                      <span className={`pattern ${shape}`}>
                         {Array.from({ length: 9 }, (_, i) => (
                           <i key={i} />
                         ))}
@@ -132,9 +167,7 @@ export function Inspector({ page, book, result, change, palette }: Props) {
                     step={0.05}
                     value={edit.gap_mm}
                     onChange={(v) => tune({ gap_mm: v }, true)}
-                    hint={
-                      g ? g.cols + " across · " + g.rows + " rows" : undefined
-                    }
+                    hint={g ? `${g.cols} across · ${g.rows} rows` : undefined}
                   />
                 </>
               ) : (
@@ -156,10 +189,9 @@ export function Inspector({ page, book, result, change, palette }: Props) {
                     onChange={(v) => tune({ size: v / 100 }, true)}
                     hint={
                       g
-                        ? diameter.toFixed(2) +
-                          " mm diameter · " +
-                          space.toFixed(2) +
-                          " mm gap"
+                        ? `${diameter.toFixed(2)} mm diameter · ${space.toFixed(
+                            2,
+                          )} mm gap`
                         : undefined
                     }
                   />
@@ -180,14 +212,18 @@ export function Inspector({ page, book, result, change, palette }: Props) {
             <section>
               <h3 className="row spread">
                 Color palette
-                <button onClick={palette} className="link">
+                <button type="button" onClick={palette} className="link">
                   Edit palette
                 </button>
               </h3>
-              <button className="palette-type row" onClick={palette}>
-                <Swatches />
+              <button
+                type="button"
+                className="palette-type row"
+                onClick={palette}
+              >
+                <SwatchesIcon />
                 {book.markers.length ? "Fixed markers" : "Auto from photos"}
-                <CaretDown className="ml-auto" />
+                <CaretDownIcon className="ml-auto" />
               </button>
               {!book.markers.length && (
                 <Slider
@@ -201,23 +237,12 @@ export function Inspector({ page, book, result, change, palette }: Props) {
               <div className="swatches">
                 {colors.map((m, i) => (
                   <button
-                    key={i}
-                    aria-label={"Marker " + number(i) + " " + m.hex}
+                    type="button"
+                    key={m.code}
+                    aria-label={`Marker ${number(i)} ${m.hex}`}
                     onClick={palette}
                     title={[number(i), m.code, m.name, m.hex].join(" ")}
-                    style={{
-                      background: m.hex,
-                      color:
-                        [1, 3, 5].reduce(
-                          (a, c, j) =>
-                            a +
-                            parseInt(m.hex.slice(c, c + 2), 16) *
-                              [0.299, 0.587, 0.114][j],
-                          0,
-                        ) > 149
-                          ? "#192429"
-                          : "white",
-                    }}
+                    style={{ background: m.hex, color: ink(m.hex) }}
                   >
                     {number(i)}
                   </button>
@@ -227,7 +252,7 @@ export function Inspector({ page, book, result, change, palette }: Props) {
             </section>
             <section>
               <h3 className="row">
-                <FadersHorizontal /> Details
+                <FadersHorizontalIcon /> Details
               </h3>
               <Toggle
                 label="Dithering"
@@ -283,22 +308,12 @@ export function Inspector({ page, book, result, change, palette }: Props) {
             </section>
             <section>
               <h3>Adjustments</h3>
-              {(
-                [
-                  "brightness",
-                  "contrast",
-                  "saturation",
-                  "sharpness",
-                  "simplify",
-                ] as const
-              ).map((key) => (
+              {adjustments.map(({ key, label, min, max }) => (
                 <Slider
                   key={key}
-                  label={key[0].toUpperCase() + key.slice(1)}
-                  min={["brightness", "contrast"].includes(key) ? 25 : 0}
-                  max={
-                    key === "simplify" ? 100 : key === "sharpness" ? 300 : 200
-                  }
+                  label={label}
+                  min={min}
+                  max={max}
                   unit="%"
                   value={edit[key] * 100}
                   onChange={(v) => tune({ [key]: v / 100 }, true)}
@@ -364,6 +379,7 @@ export function Inspector({ page, book, result, change, palette }: Props) {
         {tab !== "Print" && page && (
           <section>
             <button
+              type="button"
               className="btn w-full"
               onClick={() =>
                 change({
@@ -375,6 +391,7 @@ export function Inspector({ page, book, result, change, palette }: Props) {
               Apply edits to all pages
             </button>
             <button
+              type="button"
               className="link self-center"
               onClick={() => update({ edit: book.defaults })}
             >
@@ -396,8 +413,8 @@ function PrintSettings({
   pages: Page[];
   p: Print;
   update: (patch: Partial<Print>, continuous?: boolean) => void;
-  font?: number;
-}) {
+  font: number | undefined;
+}): JSX.Element {
   return (
     <>
       <section>
@@ -459,16 +476,18 @@ function PrintSettings({
           value={p.sides}
           onChange={(sides) => update({ sides })}
         />
-        {(["gutter", "margin", "bleed"] as const).map((k, i) => (
+        {margins.map(({ key, label, min, max }) => (
           <Slider
-            key={k}
-            label={["Binding margin", "Other margins", "Bleed"][i]}
-            value={p[k]}
-            min={[0.5, 0.25, 0][i]}
-            max={[1.5, 1, 0.25][i]}
+            key={key}
+            label={label}
+            value={p[key]}
+            min={min}
+            max={max}
             step={0.025}
             unit=" in"
-            onChange={(v) => update({ [k]: v }, true)}
+            onChange={(v) => {
+              update({ [key]: v }, true);
+            }}
           />
         ))}
       </section>
@@ -492,9 +511,7 @@ function PrintSettings({
           value={p.font}
           onChange={(font) => update({ font }, true)}
           hint={
-            font
-              ? "Fitted to " + font.toFixed(1) + " pt on this page"
-              : undefined
+            font ? `Fitted to ${font.toFixed(1)} pt on this page` : undefined
           }
         />
         <Slider
@@ -551,7 +568,7 @@ function PrintSettings({
             options={{
               "": i ? "Last mosaic" : "First mosaic",
               ...Object.fromEntries(
-                pages.map((page) => [page.photo, "Photo · " + page.name]),
+                pages.map((page) => [page.photo, `Photo · ${page.name}`]),
               ),
             }}
             onChange={(v) => update({ [key]: v || null })}

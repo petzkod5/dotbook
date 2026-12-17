@@ -11,7 +11,7 @@
   "scripts": {
     "dev": "vite",
     "typecheck": "node node_modules/typescript-native/bin/tsc --noEmit",
-    "lint": "eslint src e2e",
+    "lint": "eslint --max-warnings 0 .",
     "format": "prettier --check src e2e *.ts *.js *.html",
     "build": "npm run typecheck && vite build",
     "test": "vitest run src",
@@ -27,6 +27,8 @@
     "react-dom": "^19.3.1"
   },
   "devDependencies": {
+    "@eslint-community/eslint-plugin-eslint-comments": "^4.8.1",
+    "@eslint-react/eslint-plugin": "^5.30.9",
     "@eslint/js": "^10.0.1",
     "@playwright/test": "^1.66.0",
     "@tailwindcss/vite": "^4.3.5",
@@ -36,15 +38,20 @@
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.1",
+    "@vitest/eslint-plugin": "^1.6.28",
     "eslint": "^10.17.0",
+    "eslint-plugin-jsx-a11y-x": "^0.2.1",
+    "eslint-plugin-playwright": "^2.12.3",
     "eslint-plugin-react-hooks": "^7.1.1",
+    "eslint-plugin-simple-import-sort": "^14.0.0",
+    "eslint-plugin-testing-library": "^7.16.3",
     "globals": "^17.15.0",
     "jsdom": "^31.3.0",
     "prettier": "^3.10.3",
     "tailwindcss": "^4.3.5",
     "typescript-eslint": "^8.76.0",
+    "typescript-native": "npm:typescript@^7.0.2",
     "vite": "^8.4.4",
-    "vitest": "^5.1.2",
-    "typescript-native": "npm:typescript@^7.0.2"
+    "vitest": "^5.1.2"
   }
 }
