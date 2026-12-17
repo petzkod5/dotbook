@@ -1,0 +1,18 @@
+image: ""
+host: ""
+imagePullSecret: ""
+authSecret: dotbook-users
+tlsSecret: dotbook-tls
+traefikNamespace: kube-system
+traefikLabel: traefik
+storage:
+  size: 20Gi
+  class: ""
+  existingClaim: ""
+resources:
+  requests:
+    cpu: 250m
+    memory: 512Mi
+  limits:
+    cpu: "4"
+    memory: 4Gi

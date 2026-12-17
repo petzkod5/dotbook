@@ -1,0 +1,207 @@
+import { test, expect, type Page } from "@playwright/test";
+import { readFile } from "node:fs/promises";
+import path from "node:path";
+const button = (p: Page, name: string) =>
+  p.getByRole("button", { name, exact: true });
+const example = path.resolve("../dotbook/examples/Alpine Glow.png");
+async function capture(page: Page, name: string) {
+  if (process.env.DOTBOOK_PROOFS)
+    await page.screenshot({
+      path: path.join(process.env.DOTBOOK_PROOFS, name + ".png"),
+      animations: "disabled",
+    });
+}
+async function start(page: Page) {
+  await page.goto("/");
+  await expect(page.getByRole("img", { name: "Colored mosaic" })).toBeVisible();
+  await page.evaluate(() => document.fonts.ready);
+}
+test("inspect the example, switch modes and check tablet controls", async ({
+  page,
+}) => {
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  await start(page);
+  await capture(page, "desktop");
+  await button(page, "Compare").click();
+  await expect(page.locator(".paper")).toHaveCount(2);
+  await page
+    .locator(".original")
+    .evaluate((node: HTMLImageElement) => node.decode());
+  const bounds = await page.locator(".workspace").boundingBox();
+  for (const el of await page.locator(".paper").all()) {
+    const box = await el.boundingBox();
+    expect(box!.x).toBeGreaterThan(bounds!.x);
+    expect(box!.x + box!.width).toBeLessThan(bounds!.x + bounds!.width);
+  }
+  await capture(page, "compare");
+  await button(page, "Puzzle").click();
+  await button(page, "Zoom in").click();
+  await expect(button(page, "125%")).toBeVisible();
+  await expect(
+    page.getByRole("img", { name: "Numbered puzzle" }),
+  ).toBeVisible();
+  await button(page, "Fit to workspace").click();
+  await button(page, "Toggle color theme").click();
+  await capture(page, "dark");
+  await button(page, "Toggle color theme").click();
+  await button(page, "Mosaic").first().click();
+  await page.setViewportSize({ width: 834, height: 1112 });
+  await capture(page, "tablet");
+  await button(page, "Show pages").click();
+  await button(page, "The Red Fox Page 02").click();
+  await expect(page.locator("canvas")).toBeVisible();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await capture(page, "mobile");
+  await button(page, "Show settings").click();
+  await expect(button(page, "Edit palette")).toBeVisible();
+  expect(errors).toEqual([]);
+});
+test("upload, edit and download a numbered PDF, then reopen", async ({
+  page,
+}) => {
+  await start(page);
+  await button(page, "New book").click();
+  await expect(page.getByText("Add your first photo")).toBeVisible();
+  await page.getByLabel("Add photo files").setInputFiles(example);
+  await expect(button(page, "Alpine Glow Page 01")).toBeVisible();
+  await expect(page.locator("canvas")).toBeVisible();
+  const across = page.getByRole("slider", { name: "Dots across" });
+  await across.press("ArrowLeft");
+  await expect(page.getByText(/47 ×/)).toBeVisible();
+  await button(page, "Offset").click();
+  await button(page, "Photo").click();
+  await button(page, "Adjusted").click();
+  await page.getByRole("slider", { name: "Crop zoom" }).press("ArrowRight");
+  await expect(page.getByRole("img", { name: "Adjusted photo" })).toBeVisible();
+  await button(page, "Print").click();
+  await page.getByLabel("Trim size").selectOption("A4");
+  await page
+    .getByRole("combobox", { name: "Front cover", exact: true })
+    .selectOption({ label: "Photo · Alpine Glow" });
+  await button(page, "Puzzle").click();
+  await expect(button(page, "Export PDF")).toBeEnabled();
+  await button(page, "Export PDF").click();
+  const download = page.waitForEvent("download");
+  await button(page, "Download interior PDF").click();
+  const pdf = await readFile(await (await download).path());
+  expect(pdf.toString("ascii", 0, 5)).toBe("%PDF-");
+  expect(pdf.length).toBeGreaterThan(40000);
+  await button(page, "Export PDF").click();
+  const covers = page.waitForEvent("download");
+  await button(page, "Download covers PDF").click();
+  expect((await covers).suggestedFilename()).toContain("covers.pdf");
+  await page.reload();
+  await expect(across).toHaveValue("47");
+  await expect(button(page, "Offset")).toHaveAttribute("aria-pressed", "true");
+});
+
+test("keep physical markers and page order across a portable project round trip", async ({
+  page,
+}) => {
+  const origins = new Set<string>();
+  page.on("request", (r) => {
+    if (r.url().startsWith("http")) origins.add(new URL(r.url()).origin);
+  });
+  await page.request.post("/api/books?example=true");
+  await start(page);
+  await button(page, "Page 01 options").click();
+  await page.getByRole("menuitem", { name: "Duplicate" }).click();
+  await expect(button(page, "Alpine Glow copy Page 02")).toBeVisible();
+  await button(page, "Alpine Glow copy Page 02").dragTo(
+    button(page, "The Red Fox Page 03"),
+  );
+  await expect(button(page, "Alpine Glow copy Page 03")).toBeVisible();
+  await expect(button(page, "Export PDF")).toBeEnabled();
+  await button(page, "Page 03 options").click();
+  await page.getByRole("menuitem", { name: "Delete page" }).click();
+  await button(page, "Delete page").click();
+  await expect(button(page, "Desert Bloom Page 03")).toBeVisible();
+  await button(page, "Edit palette").click();
+  await page.getByLabel("Paste hex colors").fill("#231D17, #50AAEE, #FFCC11");
+  await button(page, "Load").click();
+  await page.getByLabel("Code 01").fill("B1");
+  await page.getByLabel("Name 01").fill("Measured dark");
+  await button(page, "Calibrate").click();
+  await page.getByLabel("Swatch marker").selectOption("1");
+  await page.getByLabel("Swatch image").setInputFiles(example);
+  await page.locator(".calibration canvas").click();
+  await expect(page.getByLabel("Hex 02")).not.toHaveValue("#50AAEE");
+  await button(page, "Apply fixed palette").click();
+  await page.getByLabel("Set dimensions in mm").check();
+  await page.getByRole("slider", { name: "Dot spacing" }).press("ArrowRight");
+  await expect(button(page, "Export PDF")).toBeEnabled();
+  await button(page, "Wild Escapes").click();
+  const event = page.waitForEvent("download");
+  await page.getByRole("menuitem", { name: "Save project file" }).click();
+  const archive = await event;
+  expect(archive.suggestedFilename()).toBe("Wild Escapes.dotbook");
+  await button(page, "New book").click();
+  await expect(page.getByText("Add your first photo")).toBeVisible();
+  await page.getByLabel("Import book file").setInputFiles(await archive.path());
+  await expect(button(page, "The Red Fox Page 02")).toBeVisible();
+  await button(page, "Desert Bloom Page 03").click();
+  await expect(page.getByRole("slider", { name: "Dot spacing" })).toHaveValue(
+    "0.55",
+  );
+  await button(page, "Edit palette").click();
+  await expect(page.getByLabel("Code 01")).toHaveValue("B1");
+  await expect(page.getByLabel("Name 01")).toHaveValue("Measured dark");
+  expect([...origins]).toEqual([new URL(page.url()).origin]);
+});
+
+test("isolate a subject on the crop and retain the selection", async ({
+  page,
+}) => {
+  await page.request.post("/api/books?example=true");
+  await start(page);
+  await button(page, "The Red Fox Page 02").click();
+  await button(page, "Adjusted").click();
+  await button(page, "Photo").click();
+  await page.getByLabel("Replace background").check();
+  await page.getByLabel("Background method").selectOption("subject");
+  const image = page.getByAltText("Subject selection");
+  await expect(image).toBeVisible();
+  await image.scrollIntoViewIfNeeded();
+  const r = (await image.boundingBox())!;
+  await page.mouse.move(r.x + 0.1 * r.width, r.y + 0.15 * r.height);
+  await page.mouse.down();
+  await page.mouse.move(r.x + 0.95 * r.width, r.y + 0.93 * r.height, {
+    steps: 8,
+  });
+  await page.mouse.up();
+  await page.getByText("Box position").click();
+  await expect(page.getByLabel("Box left")).toHaveValue("10");
+  await expect(button(page, "Export PDF")).toBeEnabled();
+  await expect(page.getByRole("alert")).toHaveCount(0);
+  await page.reload();
+  await button(page, "The Red Fox Page 02").click();
+  await button(page, "Photo").click();
+  await button(page, "Adjusted").click();
+  await expect(image).toBeVisible();
+  await button(page, "Reset selection").scrollIntoViewIfNeeded();
+  await capture(page, "subject");
+  await page.getByText("Box position").click();
+  await expect(page.getByLabel("Box top")).toHaveValue("15");
+  await button(page, "Reset selection").click();
+  await expect(page.getByLabel("Box top")).toHaveValue("5");
+});
+
+test("review print guidance and download a synthetic proof and combined book", async ({
+  page,
+}) => {
+  await start(page);
+  await button(page, "Export PDF").click();
+  await expect(page.getByText(/Smallest label/)).toBeVisible();
+  await page.getByLabel("Print guidance").selectOption("DocuCopies");
+  await expect(page.getByText(/printed cover count/)).toBeVisible();
+  await page.getByLabel("Print guidance").selectOption("Mixam");
+  await expect(page.getByText(/0.125″ bleed/)).toBeVisible();
+  await capture(page, "export");
+  const proof = page.waitForEvent("download");
+  await page.getByRole("link", { name: /Download Letter proof kit/ }).click();
+  expect((await proof).suggestedFilename()).toBe("dotbook-proof.pdf");
+  const combined = page.waitForEvent("download");
+  await button(page, "Download combined PDF").click();
+  expect((await combined).suggestedFilename()).toContain("-combined.pdf");
+});

@@ -1,0 +1,238 @@
+"""Local decoding, non-destructive edits and deterministic marker assignment."""
+
+from dataclasses import dataclass
+from functools import lru_cache
+from io import BytesIO
+
+import cv2
+import numpy as np
+import pillow_heif
+from cv2.data import haarcascades
+from PIL import Image, ImageColor, ImageEnhance, ImageFilter, ImageOps
+from skimage.color import deltaE_ciede2000, rgb2lab
+
+from .layout import Grid, grid
+from .models import Book, Edit, Marker, Page, Subject
+
+pillow_heif.register_heif_opener()
+MAX_BYTES = 25 * 1024**2
+MAX_PIXELS = 50_000_000
+
+
+def encode(image: Image.Image, fmt: str = "PNG") -> bytes:
+    data = BytesIO()
+    image.save(data, fmt, quality=93)
+    return data.getvalue()
+
+
+def decode(data: bytes) -> tuple[bytes, bytes]:
+    if len(data) > MAX_BYTES:
+        raise ValueError("Photo exceeds 25 MiB.")
+    try:
+        with Image.open(BytesIO(data), formats=["JPEG", "PNG", "WEBP", "HEIF"]) as src:
+            if src.width * src.height > MAX_PIXELS or getattr(src, "is_animated", False):
+                raise ValueError("Use a still photo up to 50 megapixels.")
+            src.draft("RGB", (1600, 1600))
+            image = ImageOps.exif_transpose(src)
+            image.thumbnail((1400, 1400), Image.Resampling.LANCZOS)
+            rgba = image.convert("RGBA")
+            white = Image.new("RGB", image.size, "white")
+            white.paste(rgba, mask=rgba.getchannel("A"))
+            working = encode(white)
+            white.thumbnail((220, 220))
+            return working, encode(white, "JPEG")
+    except (Image.DecompressionBombError, OSError, SyntaxError, EOFError) as err:
+        raise ValueError(
+            "Use a valid JPEG, PNG, WebP or HEIC photo up to 50 megapixels."
+        ) from err
+
+
+def detect_faces(image: Image.Image) -> list[tuple[int, int, int, int]]:
+    gray = cv2.cvtColor(np.asarray(image), cv2.COLOR_RGB2GRAY)
+    detector = cv2.CascadeClassifier(haarcascades + "haarcascade_frontalface_default.xml")
+    return [
+        (int(x), int(y), int(w), int(h))
+        for x, y, w, h in detector.detectMultiScale(gray, 1.12, 5, minSize=(24, 24))
+    ]
+
+
+def enhance_faces(image: Image.Image) -> Image.Image:
+    mask = np.zeros((image.height, image.width), dtype=np.uint8)
+    for x, y, w, h in detect_faces(image):
+        cv2.ellipse(mask, (x + w // 2, y + h // 2), (w // 2, h // 2), 0, 0, 360, 255, -1)
+    sharp = image.filter(
+        ImageFilter.UnsharpMask(radius=max(image.size) / 60, percent=110, threshold=3)
+    )
+    return Image.composite(
+        sharp, image, Image.fromarray(mask).filter(ImageFilter.GaussianBlur(6))
+    )
+
+
+def isolate(image: Image.Image, box: Subject, color: str) -> Image.Image:
+    """Use the area outside the selection as definite background."""
+    small = image.copy()
+    small.thumbnail((320, 320))
+    w, h = small.size
+    x, y = round(box.left * w), round(box.top * h)
+    right, bottom = round(box.right * w), round(box.bottom * h)
+    if right - x < 3 or bottom - y < 3 or (right - x, bottom - y) == (w, h):
+        raise ValueError("Make the subject box larger and leave some background outside it.")
+    mask = np.zeros((h, w), np.uint8)
+    # GrabCut seeds its initial color clusters from OpenCV's thread-local RNG.
+    cv2.setRNGSeed(42)
+    cv2.grabCut(
+        np.asarray(small),
+        mask,
+        (x, y, right - x, bottom - y),
+        np.zeros((1, 65), np.float64),
+        np.zeros((1, 65), np.float64),
+        4,
+        cv2.GC_INIT_WITH_RECT,
+    )
+    alpha = Image.fromarray((mask & 1) * 255).resize(image.size, Image.Resampling.BILINEAR)
+    return Image.composite(image, Image.new("RGB", image.size, color), alpha)
+
+
+def crop(data: bytes, edit: Edit, aspect: float, bound: int) -> Image.Image:
+    image = Image.open(BytesIO(data)).convert("RGB")
+    target = (max(1, round(bound * min(1, aspect))), max(1, round(bound * min(1, 1 / aspect))))
+    if edit.fit == "fill":
+        width = min(image.width, image.height * aspect) / edit.zoom
+        height = min(image.height, width / aspect)
+        x = (image.width - width) * edit.x
+        y = (image.height - height) * edit.y
+        image = image.resize(
+            target,
+            Image.Resampling.LANCZOS,
+            box=(x, y, min(image.width, x + width), min(image.height, y + height)),
+        )
+    else:
+        image = ImageOps.pad(image, target, color="white", centering=(edit.x, edit.y))
+    return image
+
+
+def adjust(data: bytes, edit: Edit, aspect: float, bound: int = 800) -> Image.Image:
+    image = crop(data, edit, aspect, bound)
+    if edit.background and edit.subject:
+        image = isolate(image, edit.subject, edit.background)
+    elif edit.background:
+        # Restrict removal to the connected backdrop touching a corner.
+        pixels = np.array(image)
+        mask = np.zeros((image.height + 2, image.width + 2), np.uint8)
+        diff = (edit.tolerance,) * 3
+        for cx in (0, image.width - 1):
+            for cy in (0, image.height - 1):
+                cv2.floodFill(
+                    pixels,
+                    mask,
+                    (cx, cy),
+                    0,
+                    diff,
+                    diff,
+                    4 | cv2.FLOODFILL_FIXED_RANGE | cv2.FLOODFILL_MASK_ONLY,
+                )
+        pixels[mask[1:-1, 1:-1] > 0] = ImageColor.getrgb(edit.background)
+        image = Image.fromarray(pixels)
+    if edit.simplify:
+        image = Image.fromarray(
+            cv2.bilateralFilter(np.asarray(image), 9, edit.simplify * 125, 8)
+        )
+    for enhancer, amount in [
+        (ImageEnhance.Brightness, edit.brightness),
+        (ImageEnhance.Contrast, edit.contrast),
+        (ImageEnhance.Color, edit.saturation),
+        (ImageEnhance.Sharpness, edit.sharpness),
+    ]:
+        if amount != 1:
+            image = enhancer(image).enhance(amount)
+    return enhance_faces(image) if edit.faces else image
+
+
+@lru_cache(maxsize=128)
+def sample(blob: bytes, settings: str, aspect: float) -> bytes:
+    return (
+        adjust(blob, Edit.model_validate_json(settings), aspect, 320)
+        .resize((64, 64), Image.Resampling.BOX)
+        .tobytes()
+    )
+
+
+def palette(book: Book, photos: dict[str, bytes]) -> list[Marker]:
+    if book.markers:
+        return book.markers
+    if not book.pages:
+        raise ValueError("Add at least one photo.")
+    samples = []
+    for p in book.pages:
+        g = grid(p, book.print, book.colors)
+        samples.append(
+            sample(photos[p.photo], p.edit.model_dump_json(), round(g.width / g.height, 5))
+        )
+    strip = Image.frombytes("RGB", (64, len(samples) * 64), b"".join(samples))
+    # Over-sample before reducing. Plain median cut often spends several pens
+    # on near-identical background tones and loses small accents such as eyes.
+    quantized = strip.quantize(
+        colors=min(256, book.colors * 8), method=Image.Quantize.MEDIANCUT
+    )
+    raw = quantized.getpalette()
+    assert raw is not None
+    ids, weights = np.unique(np.asarray(quantized), return_counts=True)
+    candidates = np.reshape(np.asarray(raw, dtype=np.uint8), (-1, 3))[ids]
+    colors = rgb2lab(candidates)
+    distances = deltaE_ciede2000(colors[:, None, :], colors[None, :, :])
+    chosen = [int(weights.argmax())]
+    nearest = distances[chosen[0]].copy()
+    while len(chosen) < book.colors and nearest.max() > 0:
+        selected = int((nearest * weights**0.17).argmax())
+        chosen.append(selected)
+        nearest = np.minimum(nearest, distances[selected])
+    groups = distances[:, chosen].argmin(axis=1)
+    used = []
+    for n in range(len(chosen)):
+        members = groups == n
+        center = np.average(candidates[members], axis=0, weights=weights[members])
+        used.append(np.rint(center).astype(np.uint8).tobytes().hex().upper())
+    used = list(dict.fromkeys(used))
+    return [
+        Marker(code=f"{n:02d}", hex="#" + color)
+        for n, color in enumerate(used[::2] + used[1::2][::-1], 1)
+    ]
+
+
+def match(pixels: np.ndarray, markers: list[Marker]) -> np.ndarray:
+    colors = rgb2lab(np.array([m.rgb for m in markers], dtype=np.uint8))
+    lab = rgb2lab(pixels.reshape(-1, 3))
+    result = np.empty(len(lab), dtype=np.uint8)
+    for i in range(0, len(lab), 2048):
+        distances = deltaE_ciede2000(lab[i : i + 2048, None, :], colors[None, :, :])
+        result[i : i + 2048] = distances.argmin(axis=1)
+    return result.reshape(pixels.shape[:2])
+
+
+@dataclass
+class Mosaic:
+    grid: Grid
+    indices: np.ndarray
+    processed: Image.Image
+
+
+def convert(page: Page, book: Book, markers: list[Marker], photo: bytes) -> Mosaic:
+    g = grid(page, book.print, len(markers))
+    image = adjust(photo, page.edit, g.width / g.height)
+    # Area filtering precedes sampling. Offset rows sample their actual centers.
+    small = image.resize(
+        (g.cols * 4 + 2 * int(g.stagger), round(4 * g.height / g.pitch)),
+        Image.Resampling.LANCZOS,
+    )
+    filtered = cv2.blur(np.array(small), (3, 3))
+    y, x = np.indices((g.rows, g.cols), dtype=np.float32)
+    u = (x + 0.5 + (y % 2) * 0.5 * g.stagger) * 4 - 0.5
+    v = (g.pitch * 0.5 + y * g.step) * small.height / g.height - 0.5
+    pixels = cv2.remap(filtered, u, v, cv2.INTER_LINEAR)
+    if page.edit.dither:
+        bayer = np.array([[0, 8, 2, 10], [12, 4, 14, 6], [3, 11, 1, 9], [15, 7, 13, 5]])
+        r, c = np.indices(pixels.shape[:2])
+        pixels = np.clip(pixels + (bayer[r % 4, c % 4, None] - 7.5) * 2, 0, 255).astype(
+            np.uint8
+        )
+    return Mosaic(g, match(pixels, markers), image)

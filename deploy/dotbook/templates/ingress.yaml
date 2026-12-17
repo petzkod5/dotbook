@@ -1,0 +1,51 @@
+{{- $host := required "Set host to a private DNS name" .Values.host }}
+{{- if not (regexMatch "^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$" $host) }}
+{{- fail "host must be a DNS name without port, scheme or path" }}
+{{- end }}
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: {{ .Release.Name }}-auth
+spec:
+  basicAuth:
+    secret: {{ required "Specify an existing basic-auth secret" .Values.authSecret | quote }}
+    removeHeader: true
+---
+apiVersion: traefik.io/v1alpha1
+kind: IngressRoute
+metadata:
+  name: {{ .Release.Name }}
+spec:
+  entryPoints: [websecure]
+  routes:
+    - kind: Rule
+      match: Host(`{{ $host }}`)
+      middlewares:
+        - name: {{ .Release.Name }}-auth
+      services:
+        - name: {{ .Release.Name }}
+          port: 8000
+  tls:
+    secretName: {{ required "Specify a TLS secret for this hostname" .Values.tlsSecret | quote }}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ .Release.Name }}-private
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/instance: {{ .Release.Name }}
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: {{ .Values.traefikNamespace | quote }}
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: {{ .Values.traefikLabel | quote }}
+      ports:
+        - protocol: TCP
+          port: 8000
+  egress: []
