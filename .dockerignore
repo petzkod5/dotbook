@@ -1,0 +1,15 @@
+**
+!requirements.txt
+!dotbook/
+!dotbook/*.py
+!dotbook/examples/
+!dotbook/examples/*.png
+!frontend/
+!frontend/src/
+!frontend/src/*.ts
+!frontend/src/*.tsx
+!frontend/src/*.css
+!frontend/package*.json
+!frontend/tsconfig.json
+!frontend/vite.config.ts
+!frontend/index.html
