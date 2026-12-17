@@ -80,6 +80,8 @@ Use `uv add` for runtime dependencies and `uv add --dev` for development tools. 
 
 The frontend uses the version in `.node-version` and the npm release in `frontend/package.json`. Run `npm run typecheck` in `frontend` to invoke TypeScript 7 via the `typescript-native` alias. ESLint's parser also needs the TypeScript 6 JavaScript API, which npm installs as a peer dependency. Commit `frontend/package-lock.json` with frontend dependency changes.
 
+Linting is strict on purpose. Ruff selects every rule and `pyproject.toml` gives the reason for each exception. ty runs its stricter rule profile with warnings as errors, and pytest runs in strict mode. ESLint allows no warnings. It applies typescript-eslint's strict and stylistic type-checked presets, the React Hooks and React Compiler rules, @eslint-react, strict jsx-a11y and the Vitest, Testing Library and Playwright rules. TypeScript adds `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes` and related checks. Fix a finding rather than suppress it. A suppression names one rule and says why, as in `# noqa: S108 Rejected value` or `// eslint-disable-next-line rule -- reason`. Upgrading Ruff, ty or an ESLint plugin can add rules, so review new findings as part of the upgrade.
+
 Playwright starts its server through uv and uses a temporary SQLite directory and port 18739. Set `DOTBOOK_PROOFS` to an absolute directory outside Git for screenshots. The PDF tests check fonts, dimensions, cell positions, rendered pixels, marker correspondence and print margins. The [quality comparison](docs/quality.md) uses two photos included with scikit-image. The four bundled illustrations are original synthetic examples.
 
 [Roadmap](docs/roadmap.md) · [Project conventions](AGENTS.md)

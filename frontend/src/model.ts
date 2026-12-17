@@ -1,11 +1,15 @@
-export type Marker = { code: string; name: string; hex: string };
-export type Subject = {
+export interface Marker {
+  code: string;
+  name: string;
+  hex: string;
+}
+export interface Subject {
   left: number;
   top: number;
   right: number;
   bottom: number;
-};
-export type Edit = {
+}
+export interface Edit {
   physical: boolean;
   diameter_mm: number;
   gap_mm: number;
@@ -26,15 +30,15 @@ export type Edit = {
   background: string | null;
   subject: Subject | null;
   tolerance: number;
-};
-export type Page = {
+}
+export interface Page {
   id: string;
   photo: string;
   name: string;
   edit: Edit;
   legend: boolean;
-};
-export type Print = {
+}
+export interface Print {
   paper: string;
   width: number;
   height: number;
@@ -55,17 +59,21 @@ export type Print = {
   front_photo: string | null;
   back_photo: string | null;
   back: string;
-};
-export type Book = {
+}
+export interface Book {
   title: string;
   pages: Page[];
   defaults: Edit;
   colors: number;
   markers: Marker[];
   print: Print;
-};
-export type Project = { id: string; revision: number; book: Book };
-export type Preview = {
+}
+export interface Project {
+  id: string;
+  revision: number;
+  book: Book;
+}
+export interface Preview {
   markers: Marker[];
   indices: number[][];
   processed: string;
@@ -81,15 +89,29 @@ export type Preview = {
     font: number;
     stagger: boolean;
   };
-};
-export const number = (i: number) => String(i + 1).padStart(2, "0");
-export const photoUrl = (id: string, page: Page, thumb = false) =>
-  "/api/books/" + id + "/photos/" + page.photo + (thumb ? "?thumb=true" : "");
-export async function request(path: string, init?: RequestInit) {
-  const result = await fetch("/api/" + path, init);
+}
+/** FastAPI reports a message string or a list of validation errors. */
+interface Failure {
+  detail?: string | { msg?: string }[];
+}
+export const number = (i: number): string => String(i + 1).padStart(2, "0");
+export const photoUrl = (id: string, page: Page, thumb = false): string =>
+  `/api/books/${id}/photos/${page.photo}${thumb ? "?thumb=true" : ""}`;
+/** The text to show for a rejected promise or caught exception. */
+export const message = (error: unknown): string =>
+  error instanceof Error ? error.message : String(error);
+export function rgb(hex: string): [number, number, number] {
+  const channel = (i: number) => Number.parseInt(hex.slice(i, i + 2), 16) || 0;
+  return [channel(1), channel(3), channel(5)];
+}
+export async function request(
+  path: string,
+  init?: RequestInit,
+): Promise<Response> {
+  const result = await fetch(`/api/${path}`, init);
   if (!result.ok) {
-    const { detail } = await result.json().catch(() => ({}));
-    throw Error(
+    const { detail } = (await result.json().catch(() => ({}))) as Failure;
+    throw new Error(
       typeof detail === "string"
         ? detail
         : (detail?.[0]?.msg ?? "Could not connect to DotBook Studio."),
@@ -98,16 +120,18 @@ export async function request(path: string, init?: RequestInit) {
   return result;
 }
 export async function api<T>(path: string, init?: RequestInit): Promise<T> {
-  return (await request(path, init)).json();
+  return (await request(path, init)).json() as Promise<T>;
 }
-export function download(file: Blob, name: string) {
+export function download(file: Blob, name: string): void {
   const link = document.createElement("a");
   link.href = URL.createObjectURL(file);
   link.download = name;
   link.click();
-  setTimeout(() => URL.revokeObjectURL(link.href), 30000);
+  setTimeout(() => {
+    URL.revokeObjectURL(link.href);
+  }, 30000);
 }
-export function move(pages: Page[], from: number, to: number) {
+export function move(pages: Page[], from: number, to: number): Page[] {
   const next = pages.slice();
   next.splice(to, 0, ...next.splice(from, 1));
   return next;

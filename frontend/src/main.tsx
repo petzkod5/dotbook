@@ -1,87 +1,101 @@
-import { createRoot } from "react-dom/client";
-import { useEffect, useRef, useState } from "react";
-import {
-  ArrowCounterClockwise,
-  ArrowClockwise,
-  ArrowDown,
-  ArrowUp,
-  BookOpen,
-  CaretDown,
-  Check,
-  CheckCircle,
-  Copy,
-  DotsSixVertical,
-  DotsThree,
-  DownloadSimple,
-  FileArrowUp,
-  FolderOpen,
-  GridFour,
-  Images,
-  Moon,
-  PencilSimple,
-  Plus,
-  Sidebar,
-  SlidersHorizontal,
-  Sun,
-  Trash,
-  X,
-} from "@phosphor-icons/react";
 import "@fontsource-variable/dm-sans";
 import "./style.css";
+
 import {
-  type Project,
+  ArrowClockwiseIcon,
+  ArrowCounterClockwiseIcon,
+  ArrowDownIcon,
+  ArrowUpIcon,
+  BookOpenIcon,
+  CaretDownIcon,
+  CheckCircleIcon,
+  CheckIcon,
+  CopyIcon,
+  DotsSixVerticalIcon,
+  DotsThreeIcon,
+  DownloadSimpleIcon,
+  FileArrowUpIcon,
+  FolderOpenIcon,
+  GridFourIcon,
+  ImagesIcon,
+  MoonIcon,
+  PencilSimpleIcon,
+  PlusIcon,
+  SidebarIcon,
+  SlidersHorizontalIcon,
+  SunIcon,
+  TrashIcon,
+  XIcon,
+} from "@phosphor-icons/react";
+import { type JSX, useEffect, useRef, useState } from "react";
+import { createRoot } from "react-dom/client";
+
+import { Export } from "./Export";
+import { Inspector } from "./Inspector";
+import {
   api,
   download,
-  request,
-  photoUrl,
+  message,
   move,
   number,
+  photoUrl,
+  type Project,
+  request,
 } from "./model";
-import { useBook } from "./useBook";
-import { Divider, Dropdown, Item, Modal } from "./ui";
-import { Inspector } from "./Inspector";
-import { Workspace } from "./Workspace";
-import { Export } from "./Export";
 import { Palette } from "./Palette";
+import { Divider, Dropdown, Item, Modal } from "./ui";
+import { useBook } from "./useBook";
+import { Workspace } from "./Workspace";
 
 type Entry = Pick<Project, "id"> & { title: string };
 const list = () => api<Entry[]>("books");
 const create = (example = false) =>
-  api<Project>("books?example=" + example, { method: "POST" });
-const openProject = (id: string) => api<Project>("books/" + id);
+  api<Project>(`books?example=${String(example)}`, { method: "POST" });
+const openProject = (id: string) => api<Project>(`books/${id}`);
 
-async function boot() {
+/** Opens the last book, else the first, else a new one: an example on the very first visit. */
+async function boot(): Promise<Project> {
   const entries = await list();
-  const current =
-    entries.find((b) => b.id === localStorage.lastBook) ?? entries[0];
-  return current ? openProject(current.id) : create(!localStorage.started);
+  const last = localStorage.getItem("lastBook");
+  const current = entries.find((b) => b.id === last) ?? entries[0];
+  return current
+    ? openProject(current.id)
+    : create(localStorage.getItem("started") === null);
 }
-function App() {
-  const [initial, load] = useState<Project>();
-  const [error, fail] = useState("");
-  const [dark, theme] = useState(localStorage.theme === "dark");
+function App(): JSX.Element {
+  const [initial, setInitial] = useState<Project>();
+  const [error, setError] = useState("");
+  const [dark, setDark] = useState(localStorage.getItem("theme") === "dark");
   useEffect(() => {
     boot()
-      .then(load)
-      .catch((e) => fail(e.message));
+      .then(setInitial)
+      .catch((e: unknown) => {
+        setError(message(e));
+      });
   }, []);
   useEffect(() => {
     document.documentElement.classList.toggle("dark", dark);
-    localStorage.theme = dark ? "dark" : "light";
+    localStorage.setItem("theme", dark ? "dark" : "light");
   }, [dark]);
   useEffect(() => {
     if (initial) {
-      localStorage.lastBook = initial.id;
-      localStorage.started = "1";
+      localStorage.setItem("lastBook", initial.id);
+      localStorage.setItem("started", "1");
     }
   }, [initial]);
-  if (!initial)
+  if (!initial) {
     return (
       <div className="boot">
         {error ? (
           <>
             {error}
-            <button className="btn" onClick={() => location.reload()}>
+            <button
+              type="button"
+              className="btn"
+              onClick={() => {
+                window.location.reload();
+              }}
+            >
               Retry
             </button>
           </>
@@ -92,13 +106,16 @@ function App() {
         )}
       </div>
     );
+  }
   return (
     <Studio
       key={initial.id}
       initial={initial}
-      load={load}
+      load={setInitial}
       dark={dark}
-      toggle={() => theme(!dark)}
+      toggle={() => {
+        setDark(!dark);
+      }}
     />
   );
 }
@@ -113,7 +130,7 @@ function Studio({
   load: (p: Project) => void;
   dark: boolean;
   toggle: () => void;
-}) {
+}): JSX.Element {
   const {
     book,
     page,
@@ -131,79 +148,104 @@ function Studio({
     updating,
   } = useBook(initial);
   const [projects, setProjects] = useState<Entry[]>([]);
-  const [modal, open] = useState("");
-  const [pending, working] = useState("");
-  const [focus, expand] = useState(false);
-  const [drawer, show] = useState("");
-  const [drag, dragging] = useState(-1);
-  const [over, hover] = useState(-1);
-  const upload = useRef<HTMLInputElement>(null);
-  const backup = useRef<HTMLInputElement>(null);
-  const index = book.pages.indexOf(page);
-  const revision = "?revision=" + saved.revision;
-  const close = () => open("");
-  const add = () => upload.current?.click();
+  const [modal, setModal] = useState("");
+  const [pending, setPending] = useState("");
+  const [focus, setFocus] = useState(false);
+  const [drawer, setDrawer] = useState("");
+  const [drag, setDrag] = useState(-1);
+  const [over, setOver] = useState(-1);
+  const uploadRef = useRef<HTMLInputElement>(null);
+  const backupRef = useRef<HTMLInputElement>(null);
+  const index = page ? book.pages.indexOf(page) : -1;
+  const revision = `?revision=${saved.revision}`;
+  const close = () => {
+    setModal("");
+  };
+  const add = () => {
+    uploadRef.current?.click();
+  };
   const locked = busy || !!pending;
-  async function action(message: string, fn: () => Promise<void>) {
-    if (locked) return;
+  const refresh = () => {
+    list()
+      .then(setProjects)
+      .catch((e: unknown) => {
+        fail(message(e));
+      });
+  };
+  async function action(label: string, fn: () => Promise<void>) {
+    if (locked) {
+      return;
+    }
     fail("");
-    working(message);
+    setPending(label);
     try {
       await fn();
     } catch (e) {
-      fail((e as Error).message);
+      fail(message(e));
     } finally {
-      working("");
+      setPending("");
     }
   }
   async function photos(files: FileList) {
     const form = new FormData();
     Array.from(files).forEach((f) => form.append("files", f));
     await action("Adding photos", async () => {
-      const result = await api<Project>(path + "/photos" + revision, {
+      const result = await api<Project>(`${path}/photos${revision}`, {
         method: "POST",
         body: form,
       });
-      accept(result, result.book.pages[book.pages.length].id);
-      show("");
+      accept(result, result.book.pages[book.pages.length]?.id);
+      setDrawer("");
     });
   }
   function save(kind: string) {
     close();
     void action("Preparing download", async () => {
-      const response = await request(path + "/export/" + kind + revision);
+      const response = await request(`${path}/export/${kind}${revision}`);
       download(
         await response.blob(),
-        book.title + (kind === "archive" ? ".dotbook" : "-" + kind + ".pdf"),
+        book.title + (kind === "archive" ? ".dotbook" : `-${kind}.pdf`),
       );
     });
   }
   function choose(id: string) {
     select(id);
     close();
-    show("");
+    setDrawer("");
   }
   function reposition(i: number, to: number) {
-    if (i !== to) change({ pages: move(book.pages, i, to) });
+    if (i !== to) {
+      change({ pages: move(book.pages, i, to) });
+    }
   }
   function duplicate(i: number) {
-    const p = book.pages[i],
-      copy = {
-        ...p,
-        id: crypto.randomUUID().replaceAll("-", ""),
-        name: p.name.slice(0, 95) + " copy",
-      };
+    const p = book.pages[i];
+    if (!p) {
+      return;
+    }
+    const copy = {
+      ...p,
+      id: crypto.randomUUID().replaceAll("-", ""),
+      name: `${p.name.slice(0, 95)} copy`,
+    };
     const pages = book.pages.slice();
     pages.splice(i + 1, 0, copy);
     change({ pages });
     select(copy.id);
   }
   function remove() {
+    if (!page) {
+      return;
+    }
     const pages = book.pages.filter((p) => p !== page);
     const print = { ...book.print };
     if (!pages.some((p) => p.photo === page.photo)) {
-      if (print.front_photo === page.photo) print.front_photo = null;
-      if (print.back_photo === page.photo) print.back_photo = null;
+      if (print.front_photo === page.photo) {
+        print.front_photo = null;
+      }
+      if (print.back_photo === page.photo) {
+        print.back_photo = null;
+      }
     }
     close();
     void action("Removing page", async () => {
@@ -222,11 +264,12 @@ function Studio({
         pending ||
         e.target instanceof HTMLInputElement ||
         e.target instanceof HTMLTextAreaElement
-      )
+      ) {
         return;
+      }
       if (e.key === "Escape") {
-        expand(false);
-        show("");
+        setFocus(false);
+        setDrawer("");
       }
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z") {
         e.preventDefault();
@@ -234,44 +277,55 @@ function Studio({
       }
     }
     window.addEventListener("keydown", key);
-    return () => window.removeEventListener("keydown", key);
+    return () => {
+      window.removeEventListener("keydown", key);
+    };
   }, [modal, pending, redo, undo]);
   return (
+    // eslint-disable-next-line jsx-a11y-x/no-static-element-interactions -- Dropping photos anywhere repeats the Add photos button.
     <div
-      className={"studio " + (focus ? "focus " : "") + drawer}
-      onDragOver={(e) => e.preventDefault()}
+      className={`studio ${focus ? "focus " : ""}${drawer}`}
+      onDragOver={(e) => {
+        e.preventDefault();
+      }}
       onDrop={(e) => {
         e.preventDefault();
-        if (e.dataTransfer.files.length) void photos(e.dataTransfer.files);
+        if (e.dataTransfer.files.length) {
+          void photos(e.dataTransfer.files);
+        }
       }}
     >
       <input
         hidden
         type="file"
-        ref={upload}
+        ref={uploadRef}
         aria-label="Add photo files"
         accept="image/jpeg,image/png,image/webp,image/heic,image/heif,.heic,.heif"
         multiple
         onChange={(e) => {
-          if (e.target.files?.length) void photos(e.target.files);
+          if (e.target.files?.length) {
+            void photos(e.target.files);
+          }
           e.target.value = "";
         }}
       />
       <input
         hidden
         type="file"
-        ref={backup}
+        ref={backupRef}
         aria-label="Import book file"
         accept=".dotbook"
         onChange={(e) => {
           const file = e.target.files?.[0];
-          if (!file) return;
+          if (!file) {
+            return;
+          }
           const form = new FormData();
           form.append("file", file);
           e.target.value = "";
-          void action("Opening project", async () =>
-            load(await api<Project>("import", { method: "POST", body: form })),
-          );
+          void action("Opening project", async () => {
+            load(await api<Project>("import", { method: "POST", body: form }));
+          });
         }}
       />
       <header className="row">
@@ -286,55 +340,65 @@ function Studio({
           </strong>
         </div>
         <button
+          type="button"
           className="icon pages-trigger"
           aria-label="Show pages"
           onClick={() => {
-            show("pages-open");
-            expand(false);
+            setDrawer("pages-open");
+            setFocus(false);
           }}
         >
-          <Sidebar />
+          <SidebarIcon />
         </button>
         <Dropdown
           trigger={
             <button
+              type="button"
               className="project"
-              onPointerDown={() =>
-                void list()
-                  .then(setProjects)
-                  .catch((e) => fail(e.message))
-              }
-              onFocus={() =>
-                void list()
-                  .then(setProjects)
-                  .catch((e) => fail(e.message))
-              }
+              onPointerDown={refresh}
+              onFocus={refresh}
             >
-              <FolderOpen />
+              <FolderOpenIcon />
               <span>{book.title}</span>
-              <CaretDown />
+              <CaretDownIcon />
             </button>
           }
         >
           <Item
             disabled={locked}
             onSelect={() =>
-              void action("Creating book", async () => load(await create()))
+              void action("Creating book", async () => {
+                load(await create());
+              })
             }
           >
-            <Plus />
+            <PlusIcon />
             New book
           </Item>
-          <Item onSelect={() => open("Rename book")}>
-            <PencilSimple />
+          <Item
+            onSelect={() => {
+              setModal("Rename book");
+            }}
+          >
+            <PencilSimpleIcon />
             Rename book
           </Item>
-          <Item disabled={locked} onSelect={() => backup.current?.click()}>
-            <FileArrowUp />
+          <Item
+            disabled={locked}
+            onSelect={() => {
+              backupRef.current?.click();
+            }}
+          >
+            <FileArrowUpIcon />
             Import project
           </Item>
-          <Item disabled={locked} onSelect={() => save("archive")}>
-            <DownloadSimple />
+          <Item
+            disabled={locked}
+            onSelect={() => {
+              save("archive");
+            }}
+          >
+            <DownloadSimpleIcon />
             Save project file
           </Item>
           <Divider />
@@ -343,34 +407,36 @@ function Studio({
               key={b.id}
               disabled={locked || initial.id === b.id}
               onSelect={() =>
-                void action("Opening book", async () =>
-                  load(await openProject(b.id)),
-                )
+                void action("Opening book", async () => {
+                  load(await openProject(b.id));
+                })
               }
             >
-              <BookOpen />
+              <BookOpenIcon />
               {b.title}
-              {initial.id === b.id && <Check />}
+              {initial.id === b.id && <CheckIcon />}
             </Item>
           ))}
           <Item
             disabled={locked}
             onSelect={() =>
-              void action("Opening example", async () =>
-                load(await create(true)),
-              )
+              void action("Opening example", async () => {
+                load(await create(true));
+              })
             }
           >
-            <Images />
+            <ImagesIcon />
             New example book
           </Item>
           <Divider />
           <Item
             className="danger"
             disabled={locked}
-            onSelect={() => open("Delete book")}
+            onSelect={() => {
+              setModal("Delete book");
+            }}
           >
-            <Trash />
+            <TrashIcon />
             Delete book
           </Item>
         </Dropdown>
@@ -382,55 +448,62 @@ function Studio({
             </>
           ) : (
             <>
-              <CheckCircle weight="fill" />
+              <CheckCircleIcon weight="fill" />
               Saved
             </>
           )}
         </span>
         <div className="actions row ml-auto">
           <button
+            type="button"
             className="icon history"
             aria-label="Undo"
             title="Undo"
             disabled={!undo}
             onClick={undo}
           >
-            <ArrowCounterClockwise />
+            <ArrowCounterClockwiseIcon />
           </button>
           <button
+            type="button"
             className="icon history"
             aria-label="Redo"
             title="Redo"
             disabled={!redo}
             onClick={redo}
           >
-            <ArrowClockwise />
+            <ArrowClockwiseIcon />
           </button>
           <i />
           <button
+            type="button"
             className="icon"
             aria-label="Toggle color theme"
             title="Toggle color theme"
             onClick={toggle}
           >
-            {dark ? <Sun /> : <Moon />}
+            {dark ? <SunIcon /> : <MoonIcon />}
           </button>
           <button
+            type="button"
             className="icon settings-trigger"
             aria-label="Show settings"
             onClick={() => {
-              show("settings-open");
-              expand(false);
+              setDrawer("settings-open");
+              setFocus(false);
             }}
           >
-            <SlidersHorizontal />
+            <SlidersHorizontalIcon />
           </button>
           <button
+            type="button"
             className="primary"
             disabled={!page || locked}
-            onClick={() => open("Export PDF")}
+            onClick={() => {
+              setModal("Export PDF");
+            }}
           >
-            <DownloadSimple />
+            <DownloadSimpleIcon />
             <span>
               Export <span>PDF</span>
             </span>
@@ -439,9 +512,12 @@ function Studio({
       </header>
       {drawer && (
         <button
+          type="button"
           className="scrim"
           aria-label="Close sidebar"
-          onClick={() => show("")}
+          onClick={() => {
+            setDrawer("");
+          }}
         />
       )}
       <aside className="pages">
@@ -449,57 +525,67 @@ function Studio({
           <h2>Book pages</h2>
           <span className="badge">{book.pages.length}</span>
           <button
+            type="button"
             className="icon ml-auto"
             disabled={!page}
             title="Page overview"
             aria-label="Page overview"
-            onClick={() => open("Page overview")}
+            onClick={() => {
+              setModal("Page overview");
+            }}
           >
-            <GridFour />
+            <GridFourIcon />
           </button>
         </div>
-        <button className="add btn" onClick={add} disabled={locked}>
-          <Plus weight="bold" />
+        <button
+          type="button"
+          className="add btn"
+          onClick={add}
+          disabled={locked}
+        >
+          <PlusIcon weight="bold" />
           Add photos
         </button>
         <div className="page-list">
           {book.pages.map((p, i) => (
+            // eslint-disable-next-line jsx-a11y-x/no-static-element-interactions -- Drag reordering repeats the Move up and Move down menu items.
             <div
               key={p.id}
-              className={
-                "page row " +
-                (p === page ? "selected " : "") +
-                (over === i ? "over" : "")
-              }
+              className={`page row ${
+                p === page ? "selected " : ""
+              }${over === i ? "over" : ""}`}
               draggable
               onDragStart={(e) => {
-                dragging(i);
+                setDrag(i);
                 e.dataTransfer.setData("text/plain", p.id);
               }}
               onDragOver={(e) => {
                 if (drag >= 0) {
                   e.preventDefault();
-                  hover(i);
+                  setOver(i);
                 }
               }}
               onDragEnd={() => {
-                dragging(-1);
-                hover(-1);
+                setDrag(-1);
+                setOver(-1);
               }}
               onDrop={(e) => {
                 if (drag >= 0) {
                   e.preventDefault();
                   reposition(drag, i);
-                  dragging(-1);
-                  hover(-1);
+                  setDrag(-1);
+                  setOver(-1);
                 }
               }}
             >
-              <DotsSixVertical className="handle" weight="bold" />
+              <DotsSixVerticalIcon className="handle" weight="bold" />
               <button
+                type="button"
                 className="page-target"
                 aria-current={p === page ? "page" : undefined}
-                onClick={() => choose(p.id)}
+                onClick={() => {
+                  choose(p.id);
+                }}
               >
                 <img
                   alt=""
@@ -515,38 +601,48 @@ function Studio({
               <Dropdown
                 trigger={
                   <button
+                    type="button"
                     className="icon"
-                    aria-label={"Page " + number(i) + " options"}
+                    aria-label={`Page ${number(i)} options`}
                   >
-                    <DotsThree weight="bold" />
+                    <DotsThreeIcon weight="bold" />
                   </button>
                 }
               >
                 <Item
                   onSelect={() => {
                     select(p.id);
-                    open("Rename page");
+                    setModal("Rename page");
                   }}
                 >
-                  <PencilSimple />
+                  <PencilSimpleIcon />
                   Rename page
                 </Item>
                 <Item
                   disabled={book.pages.length >= 100}
-                  onSelect={() => duplicate(i)}
+                  onSelect={() => {
+                    duplicate(i);
+                  }}
                 >
-                  <Copy />
+                  <CopyIcon />
                   Duplicate
                 </Item>
-                <Item disabled={!i} onSelect={() => reposition(i, i - 1)}>
-                  <ArrowUp />
+                <Item
+                  disabled={i === 0}
+                  onSelect={() => {
+                    reposition(i, i - 1);
+                  }}
+                >
+                  <ArrowUpIcon />
                   Move up
                 </Item>
                 <Item
                   disabled={i === book.pages.length - 1}
-                  onSelect={() => reposition(i, i + 1)}
+                  onSelect={() => {
+                    reposition(i, i + 1);
+                  }}
                 >
-                  <ArrowDown />
+                  <ArrowDownIcon />
                   Move down
                 </Item>
                 <Divider />
@@ -555,10 +651,10 @@ function Studio({
                   disabled={locked}
                   onSelect={() => {
                     select(p.id);
-                    open("Delete page");
+                    setModal("Delete page");
                   }}
                 >
-                  <Trash />
+                  <TrashIcon />
                   Delete page
                 </Item>
               </Dropdown>
@@ -566,15 +662,18 @@ function Studio({
           ))}
         </div>
         <button
+          type="button"
           className="book-footer row"
           disabled={locked}
           onClick={() =>
-            void action("Creating book", async () => load(await create()))
+            void action("Creating book", async () => {
+              load(await create());
+            })
           }
         >
-          <BookOpen />
+          <BookOpenIcon />
           <span>New book</span>
-          <Plus className="ml-auto" />
+          <PlusIcon className="ml-auto" />
         </button>
       </aside>
       <Workspace
@@ -585,14 +684,18 @@ function Studio({
         updating={updating}
         add={add}
         focus={focus}
-        expand={() => expand(!focus)}
+        expand={() => {
+          setFocus(!focus);
+        }}
       />
       <Inspector
         page={page}
         book={book}
         result={result}
         change={change}
-        palette={() => open("palette")}
+        palette={() => {
+          setModal("palette");
+        }}
       />
       {modal === "palette" && (
         <Palette
@@ -608,7 +711,13 @@ function Studio({
         <Modal title="Page overview" close={close} wide>
           <div className="overview content">
             {book.pages.map((p, i) => (
-              <button key={p.id} onClick={() => choose(p.id)}>
+              <button
+                type="button"
+                key={p.id}
+                onClick={() => {
+                  choose(p.id);
+                }}
+              >
                 <img src={photoUrl(initial.id, p, true)} alt="" />
                 <span>
                   {number(i)} · {p.name}
@@ -624,52 +733,62 @@ function Studio({
             className="stack content"
             onSubmit={(e) => {
               e.preventDefault();
-              const value = String(
-                new FormData(e.currentTarget).get("title"),
-              ).trim();
-              if (!value) return;
-              if (modal === "Rename book") change({ title: value });
-              else
+              const title = new FormData(e.currentTarget).get("title");
+              const value = typeof title === "string" ? title.trim() : "";
+              if (!value) {
+                return;
+              }
+              if (modal === "Rename book") {
+                change({ title: value });
+              } else {
                 change({
                   pages: book.pages.map((p) =>
                     p === page ? { ...p, name: value } : p,
                   ),
                 });
+              }
               close();
             }}
           >
             <input
               name="title"
               aria-label="Title"
+              // eslint-disable-next-line jsx-a11y-x/no-autofocus -- A dialog focuses its first field (WAI-ARIA dialog pattern).
               autoFocus
               required
               maxLength={100}
-              defaultValue={modal === "Rename book" ? book.title : page.name}
+              defaultValue={
+                modal === "Rename book" ? book.title : (page?.name ?? "")
+              }
             />
-            <button className="primary">Save name</button>
+            <button type="submit" className="primary">
+              Save name
+            </button>
           </form>
         </Modal>
       )}
       {modal.startsWith("Delete") && (
-        <Modal title={modal + "?"} close={close}>
+        <Modal title={`${modal}?`} close={close}>
           <div className="content stack">
             <p>
               {modal === "Delete book"
-                ? "Remove “" +
-                  book.title +
-                  "” and all of its photos from this instance?"
-                : "Remove “" + page.name + "” from this book?"}{" "}
+                ? `Remove “${
+                    book.title
+                  }” and all of its photos from this instance?`
+                : `Remove “${page?.name ?? ""}” from this book?`}{" "}
               This cannot be undone.
             </p>
             <div className="row justify-end">
-              <button className="btn" onClick={close}>
+              <button type="button" className="btn" onClick={close}>
                 Cancel
               </button>
               <button
+                type="button"
                 className="primary destroy"
                 onClick={() => {
-                  if (modal === "Delete page") remove();
-                  else {
+                  if (modal === "Delete page") {
+                    remove();
+                  } else {
                     close();
                     void action("Deleting book", async () => {
                       await request(path + revision, { method: "DELETE" });
@@ -687,7 +806,7 @@ function Studio({
       {modal === "Export PDF" && (
         <Export
           book={book}
-          url={path + "/preflight" + revision}
+          url={`${path}/preflight${revision}`}
           save={save}
           close={close}
         />
@@ -696,11 +815,14 @@ function Studio({
         <div className="notice row" role="alert">
           {error}
           <button
+            type="button"
             className="icon"
             aria-label="Dismiss"
-            onClick={() => fail("")}
+            onClick={() => {
+              fail("");
+            }}
           >
-            <X />
+            <XIcon />
           </button>
         </div>
       )}
@@ -713,4 +835,8 @@ function Studio({
     </div>
   );
 }
-createRoot(document.getElementById("root")!).render(<App />);
+const root = document.getElementById("root");
+if (!root) {
+  throw new Error("index.html needs a #root element.");
+}
+createRoot(root).render(<App />);
