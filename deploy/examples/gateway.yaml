@@ -1,0 +1,21 @@
+# The named listener must terminate TLS, authorize this namespace and enforce auth.
+image:
+  repository: registry.example.org/private/dotbook
+  tag: "2026.12.0"
+host: studio.home.example.org
+ingress:
+  provider: gateway
+  externalAuth: true
+  gateway:
+    parentRefs:
+      - name: private
+        namespace: gateways
+        sectionName: https
+networkPolicy:
+  ingressFrom:
+    - namespaceSelector:
+        matchLabels:
+          kubernetes.io/metadata.name: gateways
+      podSelector:
+        matchLabels:
+          app.kubernetes.io/name: private-gateway

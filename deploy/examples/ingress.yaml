@@ -1,0 +1,26 @@
+# Requires a controller that enforces HTTPS and authentication across this host.
+image:
+  repository: registry.example.org/private/dotbook
+  tag: "2026.12.0"
+host: studio.home.example.org
+tlsSecret: studio-tls
+ingress:
+  provider: kubernetes
+  className: authenticated-private
+  externalAuth: true
+  annotations:
+    cert-manager.io/cluster-issuer: internal-ca
+networkPolicy:
+  ingressFrom:
+    - namespaceSelector:
+        matchLabels:
+          kubernetes.io/metadata.name: ingress-system
+      podSelector:
+        matchLabels:
+          app.kubernetes.io/name: private-proxy
+service:
+  port: 8080
+storage:
+  existingClaim: studio-library
+tests:
+  expectedStatus: 403

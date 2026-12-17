@@ -1,5 +1,14 @@
 apiVersion: v2
 name: dotbook
-description: Single-workspace DotBook Studio behind authenticated Traefik HTTPS
+description: Private, single-workspace photo-to-mosaic coloring book studio
 type: application
-version: 0.1.0
+version: 0.2.0
+kubeVersion: ">=1.27.0-0"
+home: https://github.com/petzkod5/dotbook
+sources:
+  - https://github.com/petzkod5/dotbook
+keywords:
+  - dotbook
+  - photography
+  - coloring
+  - pdf

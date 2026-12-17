@@ -1,0 +1,52 @@
+{{/* A normal Job binds WaitForFirstConsumer claims before Helm waits on them.
+     Keep the live database out of this check and the snapshot disk out of Studio. */}}
+{{- define "dotbook.checkPod" -}}
+metadata:
+  labels:
+    {{- toYaml (set (include "dotbook.labels" . | fromYaml) "app.kubernetes.io/name" "dotbook-backup") | nindent 4 }}
+  {{- with .Values.backup.podAnnotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  {{- include "dotbook.pod" . | nindent 2 }}
+  {{- include "dotbook.colocate" . | nindent 2 }}
+  restartPolicy: Never
+  containers:
+    - name: check-storage
+      {{- include "dotbook.image" . | nindent 6 }}
+      securityContext:
+        {{- toYaml .Values.securityContext | nindent 8 }}
+      resources:
+        {{- toYaml .Values.backup.resources | nindent 8 }}
+      command: ["python", "-c"]
+      args:
+        - |
+          import os, tempfile
+          from pathlib import Path
+          with tempfile.TemporaryDirectory(dir="/backup") as tmp:
+              src = Path(tmp) / "source"
+              src.write_bytes(b"DotBook")
+              os.link(src, Path(tmp) / "snapshot")
+      volumeMounts:
+        - name: snapshots
+          mountPath: /backup
+  volumes:
+    - name: snapshots
+      persistentVolumeClaim:
+        claimName: {{ include "dotbook.backupClaim" . | quote }}
+{{- end -}}
+
+{{- if .Values.backup.enabled }}
+{{- $pod := include "dotbook.checkPod" . }}
+{{- $name := printf "%s-check-%s" (trunc 44 (include "dotbook.name" .)) (trunc 10 (sha256sum $pod)) }}
+apiVersion: batch/v1
+kind: Job
+metadata:
+  {{- include "dotbook.metadata" (dict "root" . "name" $name) | nindent 2 }}
+spec:
+  activeDeadlineSeconds: {{ .Values.backup.activeDeadlineSeconds }}
+  backoffLimit: {{ .Values.backup.backoffLimit }}
+  template:
+    {{- $pod | nindent 4 }}
+{{- end }}

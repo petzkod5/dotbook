@@ -11,6 +11,8 @@
 
 Milestones 1–4 are implemented in [the Studio PR](https://github.com/petzkod5/dotbook/pull/4). The print workflow now covers extended text, printer-specific preflight, combined duplex files and a downloadable six-page [proof kit](printing.md). The digital [photo comparisons](quality.md) cover [#2](https://github.com/petzkod5/dotbook/issues/2). Milestone 6 uses the authorized isolated Kubernetes lab as its acceptance target. See [operations and recovery](deployment.md) for [#3](https://github.com/petzkod5/dotbook/issues/3).
 
+The [0.2 chart](../deploy/dotbook/README.md) adds deployment profiles, snapshot rotation, validated values and a packaged Helm 3 and 4 test matrix. Keep one writer for each SQLite volume.
+
 ### Deferred physical verification · [#1](https://github.com/petzkod5/dotbook/issues/1)
 
 The software and digital proofs are available. The following measurements require a real bound print and real pens. No printer preset has physical approval.

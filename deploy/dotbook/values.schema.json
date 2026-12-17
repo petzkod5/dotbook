@@ -1,0 +1,262 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "DotBook Studio",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["image", "ingress", "networkPolicy", "storage", "backup", "service", "serviceAccount", "securityContext", "podSecurityContext"],
+  "properties": {
+    "global": {"type": "object"},
+    "image": {
+      "description": "Build the Studio Dockerfile. A digest takes precedence over a tag. A scalar image reference is supported for 0.1.x users.",
+      "oneOf": [
+        {"type": "string", "pattern": "^[^\\s]+$"},
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["repository", "pullPolicy"],
+          "properties": {
+            "repository": {"type": "string", "pattern": "^([^/@: \\t]+(:[0-9]+)?/)*[^/@: \\t]*$"},
+            "tag": {"type": "string", "pattern": "^([a-zA-Z0-9_][a-zA-Z0-9._-]{0,127})?$"},
+            "digest": {"type": "string", "pattern": "^(sha256:[a-f0-9]{64})?$"},
+            "pullPolicy": {"enum": ["IfNotPresent", "Always", "Never"]}
+          }
+        }
+      ]
+    },
+    "imagePullSecrets": {
+      "type": "array",
+      "items": {"type": "object", "required": ["name"], "properties": {"name": {"$ref": "#/definitions/name"}}, "additionalProperties": false}
+    },
+    "imagePullSecret": {"$ref": "#/definitions/optionalName"},
+    "fullnameOverride": {"type": "string", "maxLength": 53, "pattern": "^([a-z]([-a-z0-9]*[a-z0-9])?)?$"},
+    "commonLabels": {"$ref": "#/definitions/strings"},
+    "commonAnnotations": {"$ref": "#/definitions/strings"},
+    "podLabels": {"$ref": "#/definitions/strings"},
+    "podAnnotations": {"$ref": "#/definitions/strings"},
+    "serviceAccount": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["create"],
+      "properties": {
+        "create": {"type": "boolean"},
+        "name": {"$ref": "#/definitions/optionalName"},
+        "annotations": {"$ref": "#/definitions/strings"}
+      }
+    },
+    "host": {"type": "string", "maxLength": 253},
+    "tlsSecret": {"$ref": "#/definitions/optionalName"},
+    "authSecret": {"$ref": "#/definitions/optionalName"},
+    "ingress": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["enabled", "provider", "traefik", "gateway", "externalAuth"],
+      "properties": {
+        "enabled": {"type": "boolean"},
+        "provider": {"enum": ["traefik", "kubernetes", "gateway"]},
+        "annotations": {"$ref": "#/definitions/strings"},
+        "className": {"$ref": "#/definitions/optionalName"},
+        "externalAuth": {"type": "boolean"},
+        "traefik": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["entryPoints"],
+          "properties": {
+            "entryPoints": {"type": "array", "minItems": 1, "items": {"type": "string", "minLength": 1}},
+            "authMiddleware": {"$ref": "#/definitions/optionalName"},
+            "middlewares": {"type": "array", "items": {"$ref": "#/definitions/name"}},
+            "tlsOptions": {"$ref": "#/definitions/optionalName"},
+            "priority": {"$ref": "#/definitions/nonnegative"}
+          }
+        },
+        "gateway": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "parentRefs": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": ["name", "sectionName"],
+                "additionalProperties": false,
+                "properties": {
+                  "name": {"$ref": "#/definitions/name"},
+                  "namespace": {"$ref": "#/definitions/name"},
+                  "sectionName": {"$ref": "#/definitions/name"},
+                  "group": {"const": "gateway.networking.k8s.io"},
+                  "kind": {"const": "Gateway"},
+                  "port": {"$ref": "#/definitions/port"}
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "service": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["port"],
+      "properties": {
+        "port": {"$ref": "#/definitions/port"},
+        "annotations": {"$ref": "#/definitions/strings"},
+        "ipFamilyPolicy": {"enum": ["", "SingleStack", "PreferDualStack", "RequireDualStack"]},
+        "ipFamilies": {"type": "array", "items": {"enum": ["IPv4", "IPv6"]}, "uniqueItems": true, "maxItems": 2}
+      }
+    },
+    "traefikNamespace": {"$ref": "#/definitions/name"},
+    "traefikLabel": {"type": "string", "minLength": 1, "maxLength": 63},
+    "networkPolicy": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["enabled", "ingressFrom", "egress"],
+      "properties": {
+        "enabled": {"type": "boolean"},
+        "ingressFrom": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "minProperties": 1,
+            "additionalProperties": false,
+            "properties": {
+              "podSelector": {"type": "object"},
+              "namespaceSelector": {"type": "object"},
+              "ipBlock": {"type": "object", "required": ["cidr"]}
+            }
+          }
+        },
+        "egress": {"$ref": "#/definitions/objects"}
+      }
+    },
+    "storage": {"allOf": [{"$ref": "#/definitions/volume"}, {"required": ["enabled", "subPath"], "properties": {"accessMode": {"enum": ["ReadWriteOnce", "ReadWriteOncePod"]}}}]},
+    "scratch": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {"sizeLimit": {"$ref": "#/definitions/size"}, "medium": {"enum": ["", "Memory"]}}
+    },
+    "backup": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["enabled", "schedule", "timeZone", "keep", "storage", "suspend", "resources"],
+      "properties": {
+        "enabled": {"type": "boolean"},
+        "schedule": {"type": "string", "pattern": "^(@(hourly|daily|midnight|weekly|monthly|yearly|annually)|[^\\s=]+( +[^\\s=]+){4})$"},
+        "timeZone": {"type": "string", "minLength": 1},
+        "suspend": {"type": "boolean"},
+        "keep": {"$ref": "#/definitions/positive"},
+        "startingDeadlineSeconds": {"type": "integer", "minimum": 10},
+        "activeDeadlineSeconds": {"$ref": "#/definitions/positive"},
+        "backoffLimit": {"$ref": "#/definitions/nonnegative"},
+        "successfulJobsHistoryLimit": {"$ref": "#/definitions/nonnegative"},
+        "failedJobsHistoryLimit": {"$ref": "#/definitions/nonnegative"},
+        "podAnnotations": {"$ref": "#/definitions/strings"},
+        "storage": {
+          "allOf": [
+            {"$ref": "#/definitions/volume"},
+            {"not": {"anyOf": [{"required": ["enabled"]}, {"required": ["subPath"]}]}}
+          ]
+        },
+        "resources": {"type": "object"}
+      }
+    },
+    "resources": {"type": "object"},
+    "podSecurityContext": {
+      "type": "object",
+      "required": ["runAsNonRoot", "seccompProfile"],
+      "properties": {
+        "runAsNonRoot": {"const": true},
+        "runAsUser": {"$ref": "#/definitions/positive"},
+        "runAsGroup": {"$ref": "#/definitions/positive"},
+        "fsGroup": {"$ref": "#/definitions/positive"},
+        "fsGroupChangePolicy": {"enum": ["Always", "OnRootMismatch"]},
+        "seccompProfile": {"type": "object", "required": ["type"], "properties": {"type": {"enum": ["RuntimeDefault", "Localhost"]}}}
+      }
+    },
+    "securityContext": {
+      "type": "object",
+      "required": ["allowPrivilegeEscalation", "readOnlyRootFilesystem", "capabilities"],
+      "properties": {
+        "allowPrivilegeEscalation": {"const": false},
+        "privileged": {"const": false},
+        "readOnlyRootFilesystem": {"const": true},
+        "runAsNonRoot": {"const": true},
+        "runAsUser": {"$ref": "#/definitions/positive"},
+        "capabilities": {
+          "type": "object", "required": ["drop"], "additionalProperties": false,
+          "properties": {"drop": {"type": "array", "contains": {"const": "ALL"}}}
+        }
+      }
+    },
+    "startupProbe": {"$ref": "#/definitions/probe"},
+    "readinessProbe": {"$ref": "#/definitions/probe"},
+    "livenessProbe": {"$ref": "#/definitions/probe"},
+    "terminationGracePeriodSeconds": {"$ref": "#/definitions/positive"},
+    "revisionHistoryLimit": {"$ref": "#/definitions/nonnegative"},
+    "minReadySeconds": {"$ref": "#/definitions/nonnegative"},
+    "progressDeadlineSeconds": {"$ref": "#/definitions/positive"},
+    "priorityClassName": {"$ref": "#/definitions/optionalName"},
+    "runtimeClassName": {"$ref": "#/definitions/optionalName"},
+    "nodeSelector": {"$ref": "#/definitions/strings"},
+    "tolerations": {"$ref": "#/definitions/objects"},
+    "affinity": {"type": "object"},
+    "topologySpreadConstraints": {"$ref": "#/definitions/objects"},
+    "extraEnv": {"type": "array", "items": {"type": "object", "required": ["name"]}},
+    "extraEnvFrom": {"$ref": "#/definitions/objects"},
+    "extraVolumes": {"$ref": "#/definitions/namedObjects"},
+    "extraVolumeMounts": {"type": "array", "items": {"type": "object", "required": ["name", "mountPath"]}},
+    "initContainers": {"$ref": "#/definitions/namedObjects"},
+    "extraContainers": {"$ref": "#/definitions/namedObjects"},
+    "disruptionBudget": {
+      "type": "object", "additionalProperties": false,
+      "properties": {"enabled": {"type": "boolean"}}
+    },
+    "tests": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": {"type": "boolean"},
+        "caConfigMap": {"$ref": "#/definitions/optionalName"},
+        "expectedStatus": {"enum": [301, 302, 303, 307, 308, 401, 403]},
+        "timeoutSeconds": {"$ref": "#/definitions/positive"}
+      }
+    }
+  },
+  "definitions": {
+    "name": {"type": "string", "maxLength": 253, "pattern": "^[a-z0-9]([-a-z0-9]*[a-z0-9])?(\\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*$"},
+    "optionalName": {"anyOf": [{"const": ""}, {"$ref": "#/definitions/name"}]},
+    "strings": {"type": "object", "additionalProperties": {"type": "string"}},
+    "namedObjects": {"type": "array", "items": {"type": "object", "required": ["name"]}},
+    "objects": {"type": "array", "items": {"type": "object"}},
+    "positive": {"type": "integer", "minimum": 1},
+    "nonnegative": {"type": "integer", "minimum": 0},
+    "port": {"type": "integer", "minimum": 1, "maximum": 65535},
+    "size": {"type": "string", "pattern": "^[1-9][0-9]*(\\.[0-9]+)?([KMGTPE]i?|k)?$"},
+    "probe": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["enabled"],
+      "properties": {
+        "enabled": {"type": "boolean"},
+        "initialDelaySeconds": {"$ref": "#/definitions/nonnegative"},
+        "timeoutSeconds": {"$ref": "#/definitions/positive"},
+        "periodSeconds": {"$ref": "#/definitions/positive"},
+        "failureThreshold": {"$ref": "#/definitions/positive"}
+      }
+    },
+    "volume": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["accessMode", "size", "retain"],
+      "properties": {
+        "enabled": {"type": "boolean"},
+        "existingClaim": {"$ref": "#/definitions/optionalName"},
+        "size": {"$ref": "#/definitions/size"},
+        "class": {"anyOf": [{"const": "-"}, {"$ref": "#/definitions/optionalName"}]},
+        "accessMode": {"enum": ["ReadWriteOnce", "ReadWriteOncePod", "ReadWriteMany"]},
+        "subPath": {"type": "string", "pattern": "^([^/].*)?$"},
+        "annotations": {"$ref": "#/definitions/strings"},
+        "labels": {"$ref": "#/definitions/strings"},
+        "retain": {"type": "boolean"}
+      }
+    }
+  }
+}

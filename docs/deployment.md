@@ -39,13 +39,15 @@ Open the restored instance on port 8001. Compare a book's order, settings, numbe
 
 ## Private Kubernetes installation
 
-The [Helm chart](../deploy/dotbook) requires a private DNS name, a locally available or privately published Studio image, a default or named storage class with reliable SQLite locking, an enforcing NetworkPolicy implementation and Traefik's Kubernetes CRD provider with the `websecure` entry point. Restrict the ingress to the private network. Studio is a single shared workspace. Every authenticated account can see every book. Do not expose the raw service, pod, backup directory or a second unauthenticated route.
+See the [chart guide](../deploy/dotbook/README.md) and [complete profiles](../deploy/examples) for an internal-only service, authenticated Traefik, standard Ingress or Gateway API. Use Helm 3 or 4 and Kubernetes 1.27 or newer. Install the Studio image and chart from matching source versions, especially when enabling scheduled backups. CI produces a tested chart archive. The image is built separately.
+
+The default Traefik profile requires a private DNS name, a locally available or privately published Studio image, a default or named storage class with reliable SQLite locking, an enforcing NetworkPolicy implementation and Traefik's Kubernetes CRD provider with the `websecure` entry point. Restrict the ingress to the private network. Studio is a single shared workspace. Every authenticated account can see every book. Do not expose the raw service, pod, backup directory or a second unauthenticated route.
 
 1. Build the repository Dockerfile and distribute the image to the chosen nodes. Pin the image by immutable tag or digest. Use a dedicated namespace in the intended cluster and a private certificate matching the hostname. Pass the context explicitly.
-2. Set `LAB_CONTEXT`, `STUDIO_HOST`, `STUDIO_IMAGE`, `TLS_CERT` and `TLS_KEY` in the shell. The last two are paths to the certificate chain and key. Use a fresh namespace or adapt the names to the intended release. The password prompt below creates a bcrypt hash without putting a password in shell history. Keep the secrets outside Git.
+2. Set `LAB_CONTEXT`, `STUDIO_HOST`, `STUDIO_REPOSITORY`, `STUDIO_DIGEST` (including sha256:), `TLS_CERT` and `TLS_KEY` in the shell. The last two are paths to the certificate chain and key. Use a fresh namespace or adapt the names to the intended release. The password prompt below creates a bcrypt hash without putting a password in shell history. Keep the secrets outside Git.
 
 ```sh
-: "${LAB_CONTEXT:?}" "${STUDIO_HOST:?}" "${STUDIO_IMAGE:?}" "${TLS_CERT:?}" "${TLS_KEY:?}"
+: "${LAB_CONTEXT:?}" "${STUDIO_HOST:?}" "${STUDIO_REPOSITORY:?}" "${STUDIO_DIGEST:?}" "${TLS_CERT:?}" "${TLS_KEY:?}"
 kubectl --context "$LAB_CONTEXT" create namespace dotbook
 kubectl --context "$LAB_CONTEXT" -n dotbook create secret tls dotbook-tls --cert="$TLS_CERT" --key="$TLS_KEY"
 umask 077
@@ -53,9 +55,9 @@ users=$(mktemp)
 htpasswd -nB studio > "$users" &&
   kubectl --context "$LAB_CONTEXT" -n dotbook create secret generic dotbook-users --from-file=users="$users"
 rm -f "$users"
-./deploy/check-chart.sh
 helm upgrade --install studio ./deploy/dotbook --kube-context "$LAB_CONTEXT" -n dotbook \
-  --set-string image="$STUDIO_IMAGE" --set-string host="$STUDIO_HOST" --wait --timeout 5m
+  --set-string image.repository="$STUDIO_REPOSITORY" --set-string image.digest="$STUDIO_DIGEST" \
+  --set-string host="$STUDIO_HOST" --wait --wait-for-jobs --timeout 10m
 ```
 
 3. The [BasicAuth middleware](https://doc.traefik.io/traefik/master/reference/routing-configuration/http/middlewares/basicauth/) protects the entire hostname and removes the authorization header upstream. The service is ClusterIP only. NetworkPolicy denies egress and admits only TCP 8000 from pods in `traefikNamespace` (default `kube-system`) with label `app.kubernetes.io/name` matching `traefikLabel` (default `traefik`). Override both as needed. Avoid host-networked ingress controllers that bypass pod policy. Do not cache API responses or log upload bodies. Restrict pod exec, port forwarding, secret access and node administration.
@@ -65,12 +67,17 @@ helm upgrade --install studio ./deploy/dotbook --kube-context "$LAB_CONTEXT" -n 
 curl -sS -o /dev/null -w '%{http_code}\n' "https://$STUDIO_HOST/"
 curl -sS -o /dev/null -w '%{http_code}\n' "https://$STUDIO_HOST/api/health"
 curl -fsS -u studio "https://$STUDIO_HOST/api/health"
-kubectl --context "$LAB_CONTEXT" -n dotbook exec deploy/studio -- python -m dotbook.backup save > "$HOME/dotbook-backups/lab-$(date +%s).sqlite3"
+umask 077
+mkdir -p "$HOME/dotbook-backups"
+snapshot="$HOME/dotbook-backups/lab-$(date +%s).sqlite3"
+kubectl --context "$LAB_CONTEXT" -n dotbook exec deploy/studio -c studio -- python -m dotbook.backup save > "$snapshot" && test -s "$snapshot"
 ```
 
 ### Storage and rollback
 
-The chart runs one replica with Recreate, UID/GID 10001, read-only root, writable temporary storage and one retained 20 GiB ReadWriteOnce PVC. Set `storage.class`, `storage.size`, `imagePullSecret`, `authSecret`, `tlsSecret` and resource requests and limits as needed in a private values file. A Helm uninstall retains the claim. Deleting the namespace or PVC can still destroy its data. Check the storage provider's reclaim policy.
+For scheduled online copies, configure the [snapshot CronJob](../deploy/dotbook/README.md#backups). Use a different volume from the database, with space for the configured retention plus the next complete snapshot. An off-cluster encrypted copy is still necessary. Test restoring into a fresh claim.
+
+The chart defaults to one replica with Recreate, UID/GID 10001, read-only root, writable temporary storage and one retained 20 GiB ReadWriteOnce PVC. Set `storage.class`, `storage.size`, `imagePullSecrets`, `authSecret`, `tlsSecret` and resource requests and limits as needed in a private values file. By default a Helm uninstall retains the claim. Deleting the namespace or PVC can still destroy its data. Check the storage provider's reclaim policy.
 
 Before upgrades, stream a snapshot as above and record the revision and image digest. Restore only into a **new, empty** writable claim. In a temporary isolated pod running the same image as UID 10001, mount the claim at `/data`, provide writable `/tmp` and override the server command with `sleep 1800`. Give the pod no service or ingress. With the pod named `restore`, use the command below. Check the exit code and remove the recovery pod before mounting the claim in Studio.
 
@@ -79,6 +86,12 @@ kubectl --context "$LAB_CONTEXT" -n dotbook exec -i restore -- python -m dotbook
 ```
 
 Install the prior image pointing at that claim with `--set-string storage.existingClaim=CLAIM_NAME` on a separate private hostname. Keep writers off the recovery volume until the integrity checks finish. Verify protected routes, page order, edits, previews, archive contents and PDF equality. Switch traffic only after verification. The portable recovery path is **Import book file** in a clean instance. It assigns a new book ID and reconstructs the working images.
+
+## Release checks
+
+Run `./deploy/check-chart.sh` with the development dependencies and Helm installed. Set `KUBECONFORM=1` to check the Kubernetes, Gateway and Traefik schemas. The script tests the packaged archive. It does not need cluster access.
+
+The Linux CI job also builds `dotbook:test` and runs `./deploy/test-upgrade.sh` against a disposable kind cluster. It uses a temporary kubeconfig, the original 0.1.0 chart from Git history and the same current application image on both sides. It requires Docker, Helm 3.22.2, kind 0.33.0, kubectl, Git, Python, curl and sha256sum. It checks delayed PVC binding, a sample project's PDF, a manual snapshot job, rollback and PVC retention. Only the Traefik resource definitions are installed there. HTTPS and NetworkPolicy enforcement need an ingress controller and enforcing CNI as described above.
 
 ## Acceptance evidence
 

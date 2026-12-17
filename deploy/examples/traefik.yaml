@@ -1,0 +1,29 @@
+# Replace the hosts, registry, class and secret names. No credentials go here.
+image:
+  repository: registry.example.org/private/dotbook
+  tag: "2026.12.0"
+imagePullSecrets:
+  - name: registry-credentials
+host: studio.home.example.org
+authSecret: studio-users
+tlsSecret: studio-tls
+traefikNamespace: ingress-system
+traefikLabel: traefik
+ingress:
+  traefik:
+    entryPoints: [websecure]
+    middlewares: [studio-headers]
+    tlsOptions: private-tls
+storage:
+  class: fast-rwo
+  size: 20Gi
+backup:
+  enabled: true
+  schedule: "15 3 * * *"
+  timeZone: America/New_York
+  keep: 7
+  storage:
+    class: durable-rwo
+    size: 180Gi
+tests:
+  caConfigMap: private-ca

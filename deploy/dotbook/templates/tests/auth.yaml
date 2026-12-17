@@ -1,0 +1,56 @@
+{{- if and .Values.tests.enabled .Values.ingress.enabled }}
+apiVersion: v1
+kind: Pod
+metadata:
+  name: {{ printf "%s-check" (include "dotbook.name" .) | quote }}
+  namespace: {{ .Release.Namespace | quote }}
+  annotations:
+    helm.sh/hook: test
+    helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+  labels:
+    {{- toYaml (set (include "dotbook.labels" . | fromYaml) "app.kubernetes.io/name" "dotbook-check") | nindent 4 }}
+spec:
+  {{- include "dotbook.pod" . | nindent 2 }}
+  restartPolicy: Never
+  activeDeadlineSeconds: {{ add 30 (mul 3 .Values.tests.timeoutSeconds) }}
+  containers:
+    - name: auth
+      {{- include "dotbook.image" . | nindent 6 }}
+      securityContext:
+        {{- toYaml .Values.securityContext | nindent 8 }}
+      resources:
+        requests: {cpu: 10m, memory: 32Mi}
+        limits: {cpu: 100m, memory: 96Mi}
+      command: ["python", "-c"]
+      args:
+        - |
+          import http.client, os, ssl
+          ctx = ssl.create_default_context(cafile=os.getenv("CA_BUNDLE"))
+          for path in ("/", "/api/health", "/api/books"):
+              conn = http.client.HTTPSConnection(os.environ["HOST"], timeout=int(os.environ["TIMEOUT"]), context=ctx)
+              conn.request("GET", path)
+              status = conn.getresponse().status
+              conn.close()
+              print(path, status)
+              if status != int(os.environ["EXPECTED"]):
+                  raise SystemExit("Unexpected anonymous response")
+      env:
+        - name: HOST
+          value: {{ .Values.host | quote }}
+        - name: EXPECTED
+          value: {{ .Values.tests.expectedStatus | quote }}
+        - name: TIMEOUT
+          value: {{ .Values.tests.timeoutSeconds | quote }}
+        {{- with .Values.tests.caConfigMap }}
+        - name: CA_BUNDLE
+          value: /trust/ca.crt
+      volumeMounts:
+        - name: trust
+          mountPath: /trust
+          readOnly: true
+  volumes:
+    - name: trust
+      configMap:
+        name: {{ . | quote }}
+        {{- end }}
+{{- end }}

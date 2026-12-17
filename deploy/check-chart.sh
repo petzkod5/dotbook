@@ -1,15 +1,24 @@
 #!/bin/sh
+# No cluster access. With KUBECONFORM=1, also check upstream Kubernetes and CRD schemas.
 set -eu
-chart=$(dirname "$0")/dotbook
-helm lint "$chart" --set host=dotbook.test --set image=dotbook:verify
-render() {
-  helm template studio "$chart" --namespace proof --set image=dotbook:verify --set host=dotbook.test "$@"
-}
-render | grep -q 'kind: PersistentVolumeClaim'
-render --set storage.existingClaim=retained | grep -q 'claimName: "retained"'
-for invalid in 'host=' 'host=https://wrong' 'authSecret=' 'tlsSecret=' 'image='; do
-  if render --set "$invalid" >/dev/null 2>&1; then
-    echo "Unexpectedly accepted $invalid" >&2
-    exit 1
-  fi
+cd "$(dirname "$0")"
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+helm lint --strict dotbook -f examples/traefik.yaml
+helm package dotbook --destination "$work"
+set -- "$work"/dotbook-*.tgz
+export DOTBOOK_CHART="$1"
+for config in examples/*.yaml; do
+  helm template studio "$DOTBOOK_CHART" --namespace proof --values "$config" > "$work/$(basename "$config")"
 done
+python -m pytest -q tests/chart.py
+if [ "${KUBECONFORM:-0}" = 1 ]; then
+  kubeconform -strict -summary -kubernetes-version "${KUBE_VERSION:-1.31.0}" \
+    -schema-location default \
+    -schema-location 'https://raw.githubusercontent.com/datreeio/CRDs-catalog/main/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json' \
+    "$work"/*.yaml
+fi
+if [ -n "${CHART_OUTPUT:-}" ]; then
+  mkdir -p "$CHART_OUTPUT"
+  cp "$DOTBOOK_CHART" "$CHART_OUTPUT/"
+fi

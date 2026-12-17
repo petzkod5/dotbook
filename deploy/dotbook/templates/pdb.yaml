@@ -1,0 +1,12 @@
+{{- if .Values.disruptionBudget.enabled }}
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  {{- include "dotbook.metadata" (dict "root" .) | nindent 2 }}
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels:
+      {{- include "dotbook.selector" . | nindent 6 }}
+      app.kubernetes.io/name: dotbook
+{{- end }}
