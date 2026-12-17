@@ -88,16 +88,14 @@ test("load the adjusted PNG only for the selected page and revision", async ({
     processed: string | null;
     book: string | null;
   }[] = [];
-  page.on("request", (request) => {
-    const url = new URL(request.url());
-    if (url.pathname === "/api/preview") {
-      const raw = request.postDataBuffer()?.toString("utf8") ?? "";
-      requests.push({
-        pageId: multipartField(raw, "page_id"),
-        processed: multipartField(raw, "processed"),
-        book: multipartField(raw, "book"),
-      });
-    }
+  await page.route("**/api/preview", async (route) => {
+    const raw = route.request().postDataBuffer()?.toString("utf8") ?? "";
+    requests.push({
+      pageId: multipartField(raw, "page_id"),
+      processed: multipartField(raw, "processed"),
+      book: multipartField(raw, "book"),
+    });
+    await route.continue();
   });
   await start(page);
   for (const mode of ["Original", "Compare", "Puzzle"]) {
