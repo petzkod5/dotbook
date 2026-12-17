@@ -87,3 +87,22 @@ def test_rotation_keeps_recent_snapshots_and_ignores_unrelated_files(tmp_path: P
     recovery.mkdir()
     copy_database(last, recovery / "telemetry.sqlite3")
     assert len(Telemetry(recovery).recent()) == 1
+
+
+def test_backup_reads_from_readonly_data_dir(tmp_path: Path) -> None:
+    data = tmp_path / "data"
+    out = tmp_path / "backups"
+    out.mkdir()
+    store = Telemetry(data)
+    store.record("examples", status=200, duration_ms=5, pages=4)
+    for item in data.iterdir():
+        item.chmod(0o444)
+    data.chmod(0o555)
+    try:
+        snapshot = out / "snap.sqlite3"
+        copy_database(data / "telemetry.sqlite3", snapshot)
+        assert snapshot.exists()
+    finally:
+        data.chmod(0o755)
+        for item in data.iterdir():
+            item.chmod(0o644)

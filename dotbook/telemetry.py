@@ -34,8 +34,7 @@ class Telemetry:
         root.mkdir(exist_ok=True, parents=True)
         self.path = root / "telemetry.sqlite3"
         with self.connect() as db:
-            db.execute("PRAGMA journal_mode=WAL")
-            db.execute("PRAGMA synchronous=NORMAL")
+            # Keep default rollback journal mode so read-only backup mounts can open the DB.
             db.executescript("""
                 CREATE TABLE IF NOT EXISTS events(
                   id INTEGER PRIMARY KEY AUTOINCREMENT,
