@@ -1,4 +1,5 @@
 from io import BytesIO
+from pathlib import Path
 from zipfile import ZipFile
 
 import pymupdf
@@ -9,7 +10,7 @@ from dotbook.api import create_app
 from dotbook.imaging import encode
 
 
-def test_real_book_roundtrip(tmp_path):
+def test_real_book_roundtrip(tmp_path: Path) -> None:
     client = TestClient(create_app(tmp_path))
     key = client.post("/api/books").json()["id"]
     path = "/api/books/" + key
@@ -41,7 +42,8 @@ def test_real_book_roundtrip(tmp_path):
         assert saved.read("photos/" + p["photo"]) == data
         assert all(entry.date_time == (1980, 1, 1, 0, 0, 0) for entry in saved.infolist())
     copied = client.post("/api/import", files={"file": ("backup.dotbook", archive)}).json()
-    assert copied["id"] != key and copied["book"] == client.get(path).json()["book"]
+    assert copied["id"] != key
+    assert copied["book"] == client.get(path).json()["book"]
     assert (
         client.get("/api/books/" + copied["id"] + "/export/archive?revision=1").content
         == archive
@@ -51,7 +53,7 @@ def test_real_book_roundtrip(tmp_path):
     assert client.get(path).status_code == 404
 
 
-def test_no_cross_book_or_stale_photo_access(tmp_path):
+def test_no_cross_book_or_stale_photo_access(tmp_path: Path) -> None:
     client = TestClient(create_app(tmp_path))
     first = client.post("/api/books?example=true").json()
     second = client.post("/api/books").json()
@@ -61,7 +63,7 @@ def test_no_cross_book_or_stale_photo_access(tmp_path):
     assert client.get(path).json() == second
 
 
-def test_full_resolution_cover_orientation_and_clearance(tmp_path):
+def test_full_resolution_cover_orientation_and_clearance(tmp_path: Path) -> None:
     client = TestClient(create_app(tmp_path))
     path = "/api/books/" + client.post("/api/books").json()["id"]
     image = Image.new("RGB", (1600, 2000), "red")

@@ -2,15 +2,16 @@ import os
 import sqlite3
 import subprocess
 import sys
+from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
 
 from dotbook.api import create_app
-from dotbook.backup import copy_database
+from dotbook.backup import copy_database, rotate
 
 
-def test_cold_restore_preserves_edits_and_assets(tmp_path):
+def test_cold_restore_preserves_edits_and_assets(tmp_path: Path) -> None:
     source = tmp_path / "source"
     client = TestClient(create_app(source))
     project = client.post("/api/books?example=true").json()
@@ -43,9 +44,7 @@ def test_cold_restore_preserves_edits_and_assets(tmp_path):
     assert recovered.get(route).json() == saved
 
 
-def test_rotate_only_prunes_verified_snapshots_after_success(tmp_path):
-    from dotbook.backup import rotate
-
+def test_rotate_only_prunes_verified_snapshots_after_success(tmp_path: Path) -> None:
     root = tmp_path / "source"
     client = TestClient(create_app(root))
     original = client.post("/api/books?example=true").json()
@@ -68,12 +67,16 @@ def test_rotate_only_prunes_verified_snapshots_after_success(tmp_path):
     damaged.write_bytes(b"not a database")
     with pytest.raises(sqlite3.DatabaseError):
         rotate(damaged, backups, 1)
-    assert first.is_file() and second.is_file()
-    with pytest.raises(ValueError):
+    assert first.is_file()
+    assert second.is_file()
+    with pytest.raises(ValueError, match="Keep at least one snapshot"):
         rotate(db, backups, 0)
     last = rotate(db, backups, 2)
-    assert not first.exists() and second.exists() and last.exists()
-    assert symlink.is_symlink() and manual.read_bytes() == b"unmanaged"
+    assert not first.exists()
+    assert second.exists()
+    assert last.exists()
+    assert symlink.is_symlink()
+    assert manual.read_bytes() == b"unmanaged"
     recovery = tmp_path / "isolated"
     recovery.mkdir()
     copy_database(last, recovery / "studio.sqlite3")

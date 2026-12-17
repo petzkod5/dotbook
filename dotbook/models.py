@@ -5,10 +5,17 @@ from uuid import uuid4
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+MAX_PAGES = 100
+# A subject spans at least 5% of each dimension. The margin absorbs float rounding.
+MIN_SUBJECT_SPAN = 0.04999
 Hex = Annotated[str, Field(pattern=r"^#[a-fA-F0-9]{6}$")]
 Id = Annotated[str, Field(pattern=r"^[a-f0-9]{32}$")]
 Unit = Annotated[float, Field(ge=0, le=1)]
 Title = Annotated[str, Field(min_length=1, max_length=100, pattern=r"^[^\x00-\x1f]+$")]
+Shape = Literal["circle", "staggered", "square", "hexagon"]
+Paper = Literal["Letter", "A4", "A5", "8 × 8", "Custom"]
+Side = Literal["left", "right", "top", "bottom"]
+Sides = Literal["single", "double", "blanks"]
 
 
 def new_id() -> str:
@@ -38,7 +45,10 @@ class Subject(Model):
 
     @model_validator(mode="after")
     def bounds(self) -> Self:
-        if self.right - self.left < 0.04999 or self.bottom - self.top < 0.04999:
+        if (
+            self.right - self.left < MIN_SUBJECT_SPAN
+            or self.bottom - self.top < MIN_SUBJECT_SPAN
+        ):
             raise ValueError("Select at least 5% of each image dimension.")
         if (self.left, self.top, self.right, self.bottom) == (0, 0, 1, 1):
             raise ValueError("Leave some background outside the subject.")
@@ -51,7 +61,7 @@ class Edit(Model):
     gap_mm: float = Field(default=0.5, ge=0.4, le=4)
     columns: int = Field(default=48, ge=16, le=100)
     size: float = Field(default=0.9, ge=0.5, le=0.96)
-    shape: Literal["circle", "staggered", "square", "hexagon"] = "circle"
+    shape: Shape = "circle"
     dither: bool = False
     fit: Literal["fill", "fit"] = "fill"
     zoom: float = Field(default=1, ge=1, le=5)
@@ -77,16 +87,16 @@ class Page(Model):
 
 
 class Print(Model):
-    paper: Literal["Letter", "A4", "A5", "8 × 8", "Custom"] = "Letter"
+    paper: Paper = "Letter"
     width: float = Field(default=8.5, ge=5, le=18)
     height: float = Field(default=11, ge=5, le=18)
     landscape: bool = False
     binding: Literal["Wire-O", "Spiral"] = "Wire-O"
-    side: Literal["left", "right", "top", "bottom"] = "left"
+    side: Side = "left"
     gutter: float = Field(default=0.75, ge=0.5, le=1.5)
     margin: float = Field(default=0.375, ge=0.25, le=1)
     bleed: float = Field(default=0, ge=0, le=0.25)
-    sides: Literal["single", "double", "blanks"] = "single"
+    sides: Sides = "single"
     outline: float = Field(default=0.45, ge=0.2, le=1)
     font: float = Field(default=6, ge=4, le=12)
     opacity: float = Field(default=0.55, ge=0.2, le=1)
@@ -102,7 +112,7 @@ class Print(Model):
 class Book(Model):
     version: Literal[1] = 1
     title: Title = "Untitled book"
-    pages: list[Page] = Field(default_factory=list, max_length=100)
+    pages: list[Page] = Field(default_factory=list, max_length=MAX_PAGES)
     colors: int = Field(default=16, ge=2, le=48)
     markers: list[Marker] = Field(default_factory=list, max_length=48)
     defaults: Edit = Field(default_factory=Edit)

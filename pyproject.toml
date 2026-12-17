@@ -25,8 +25,99 @@ dev = [
     "ty>=1.4.0",
 ]
 
+[tool.pytest]
+# Fail on unknown config keys and markers, duplicate parametrize IDs and passing xfails.
+strict = true
+
 [tool.ruff]
 line-length = 96
 
+[tool.ruff.format]
+docstring-code-format = true
+
 [tool.ruff.lint]
-select = ["E4", "E7", "E9", "F", "I", "UP", "B"]
+# Every rule is on. The lock pins Ruff, so a new rule arrives only with a deliberate upgrade.
+select = ["ALL"]
+allowed-confusables = ["×"]  # The multiplication sign in "8 × 8" and dimensions.
+ignore = [
+    "COM812",  # Conflicts with the formatter's trailing commas.
+    "CPY001",  # No per-file copyright headers.
+    "D100",    # Docstrings explain non-obvious modules, classes and functions.
+    "D101",
+    "D102",
+    "D103",
+    "D104",
+    "D105",
+    "D107",
+    "E501",    # The formatter owns line length. Long literals stay readable on one line.
+    "EM101",   # Errors carry the user-facing message inline.
+    "EM102",
+    "PLR0913",  # PLR0917 and FBT already make every option past the fifth a keyword.
+    "TC001",   # Python 3.15 evaluates annotations lazily, and pydantic and FastAPI read them.
+    "TC002",
+    "TC003",
+    "TRY003",  # A specific message on a builtin exception is clearer than a subclass per message.
+]
+
+[tool.ruff.lint.per-file-ignores]
+"{tests,deploy/tests}/**" = [
+    "INP001",   # pytest collects these directories by path.
+    "PLR2004",  # Expected values belong in the assertion.
+    "S101",     # pytest rewrites assert.
+    "S603",     # Tests run the CLI and Helm with fixed arguments.
+    "S607",
+    "T201",     # Benchmarks and quality runs report measurements.
+    "TID251",   # Tests may use network clients against fakes.
+]
+
+[tool.ruff.lint.flake8-tidy-imports]
+ban-relative-imports = "parents"
+
+[tool.ruff.lint.flake8-tidy-imports.banned-api]
+"__future__.annotations".msg = "Python 3.15 evaluates annotations lazily. The import turns them into strings that pydantic and FastAPI must resolve again."
+"http.client".msg = "Studio never contacts other hosts. Keep photos and projects local (AGENTS.md)."
+"httpx".msg = "Studio never contacts other hosts. Keep photos and projects local (AGENTS.md)."
+"requests".msg = "Studio never contacts other hosts. Keep photos and projects local (AGENTS.md)."
+"socket".msg = "Studio never contacts other hosts. Keep photos and projects local (AGENTS.md)."
+"urllib.request".msg = "Studio never contacts other hosts. Keep photos and projects local (AGENTS.md)."
+"pickle".msg = "Archives are JSON and stored bytes. Unpickling an import can run code."
+
+[tool.ruff.lint.flake8-pytest-style]
+parametrize-names-type = "tuple"
+
+[tool.ruff.lint.isort]
+known-first-party = ["dotbook"]
+
+[tool.ruff.lint.mccabe]
+max-complexity = 10
+
+[tool.ruff.lint.pydocstyle]
+convention = "google"
+
+# ty's stricter profile (docs/coming-from-mypy-or-pyright.md) at error, plus suppression
+# hygiene. A new or preview rule stays at its default until it is reviewed and listed here.
+[tool.ty.rules]
+blanket-ignore-comment = "error"
+division-by-zero = "error"
+dynamic-function-decorator-return = "error"
+missing-override-decorator = "error"
+missing-type-argument = "error"
+possibly-missing-attribute = "error"
+possibly-missing-import = "error"
+possibly-unresolved-reference = "error"
+redundant-condition-strict = "error"
+truthiness-test-of-none-union = "error"
+unsound-assignment = "error"
+unsound-return = "error"
+unsound-yield = "error"
+unsupported-dynamic-base = "error"
+unused-ignore-comment = "error"
+unused-type-ignore-comment = "error"
+
+[tool.ty.analysis]
+respect-type-ignore-comments = false  # Suppress with a scoped `ty: ignore[rule]`.
+strict-equality-semantics = true
+strict-generic-narrowing = true
+
+[tool.ty.terminal]
+error-on-warning = true

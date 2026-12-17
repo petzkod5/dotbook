@@ -12,8 +12,10 @@ from dotbook.imaging import encode
 from dotbook.models import Book, Page, Print, new_id
 
 
-@pytest.mark.skipif(not os.getenv("DOTBOOK_BENCH"), reason="Set DOTBOOK_BENCH=1 to benchmark")
-def test_large_book():
+@pytest.mark.skipif(
+    not os.getenv("DOTBOOK_BENCH", ""), reason="Set DOTBOOK_BENCH=1 to benchmark"
+)
+def test_large_book() -> None:
     source = Image.linear_gradient("L").convert("RGB").resize((520, 740))
     photos = {new_id(): encode(source.rotate(i * 7)) for i in range(50)}
     book = Book(pages=[Page(photo=k, name="Gradient") for k in photos], print=Print(answers=4))

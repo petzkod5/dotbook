@@ -1,3 +1,5 @@
+from pathlib import Path
+
 import pymupdf
 import pytest
 from fastapi.testclient import TestClient
@@ -8,11 +10,11 @@ from dotbook.api import create_app
 from dotbook.document import build_pdf
 from dotbook.imaging import encode
 from dotbook.layout import sheet
-from dotbook.models import Book, Edit, Page, Print, new_id
+from dotbook.models import Book, Edit, Page, Print, Sides, new_id
 from dotbook.proof import COLORS, MOTIF, build_proof
 
 
-def test_print_proof(tmp_path):
+def test_print_proof(tmp_path: Path) -> None:
     client = TestClient(create_app(tmp_path))
     response = client.get("/api/print-proof.pdf")
     assert response.content == build_proof()
@@ -24,11 +26,12 @@ def test_print_proof(tmp_path):
             assert page.trimbox == page.rect == pymupdf.Rect(0, 0, 612, 792)
             assert not page.get_images()
             if i in (3, 5):
-                assert not page.get_text() and not page.get_drawings()
+                assert not page.get_text()
+                assert not page.get_drawings()
                 assert min(page.get_pixmap().samples) == 255
                 continue
             assert all(doc.extract_font(f[0])[3] for f in page.get_fonts())
-            a = sheet(Print(), i == 1)
+            a = sheet(Print(), reverse=i == 1)
             safe = pymupdf.Rect(a.left, a.top, a.right, a.bottom)
             for d in page.get_drawings():
                 half = (d["width"] or 0) / 2
@@ -62,10 +65,10 @@ def test_print_proof(tmp_path):
 
 
 @pytest.mark.parametrize(
-    "mode,count,length",
+    ("mode", "count", "length"),
     [("single", 2, 8), ("blanks", 2, 8), ("double", 1, 6), ("double", 2, 6)],
 )
-def test_combined_duplex_and_extended_text(mode, count, length):
+def test_combined_duplex_and_extended_text(mode: Sides, count: int, length: int) -> None:
     pid = new_id()
     book = Book(
         title="Zażółć ♥ София",
@@ -75,23 +78,27 @@ def test_combined_duplex_and_extended_text(mode, count, length):
     photos = {pid: encode(Image.new("RGB", (96, 96), "blue"))}
     with pymupdf.open(stream=build_pdf(book, photos, combined=True), filetype="pdf") as doc:
         assert len(doc) == length
-        assert book.title in doc[0].get_text() and book.print.back in doc[-1].get_text()
+        assert book.title in doc[0].get_text()
+        assert book.print.back in doc[-1].get_text()
         assert doc[0].rect.width == 630
-        assert not doc[1].get_drawings() and not doc[-2].get_drawings()
+        assert not doc[1].get_drawings()
+        assert not doc[-2].get_drawings()
         assert "MYSTERY" in doc[2].get_text()
         if mode == "double" and count == 2:
             assert "MYSTERY" in doc[3].get_text()
             assert doc[3].get_text("words")[0][0] == pytest.approx(36)
         else:
-            assert not doc[3].get_text() and not doc[3].get_drawings()
+            assert not doc[3].get_text()
+            assert not doc[3].get_drawings()
         if length == 8:
-            assert "MYSTERY" in doc[4].get_text() and not doc[5].get_text()
+            assert "MYSTERY" in doc[4].get_text()
+            assert not doc[5].get_text()
     book.title = "漢字"
     with pytest.raises(ValueError, match="Unsupported print"):
-        build_pdf(book, photos, True)
+        build_pdf(book, photos, covers=True)
 
 
-def test_preflight_and_combined_photos(tmp_path):
+def test_preflight_and_combined_photos(tmp_path: Path) -> None:
     client = TestClient(create_app(tmp_path))
     project = client.post("/api/books?example=true").json()
     path = "/api/books/" + project["id"]
@@ -101,10 +108,14 @@ def test_preflight_and_combined_photos(tmp_path):
     client.put(path + "?revision=1", json=book).raise_for_status()
     assert client.get(path + "/preflight?revision=1").status_code == 409
     check = client.get(path + "/preflight?revision=2").json()
-    assert check["too_small"] == [] and check["minimum_font"] >= 4 and check["minimum_gap"] > 0
+    assert check["too_small"] == []
+    assert check["minimum_font"] >= 4
+    assert check["minimum_gap"] > 0
     pdf = client.get(path + "/export/combined?revision=2")
     with pymupdf.open(stream=pdf.content, filetype="pdf") as doc:
-        assert len(doc) == 12 and doc[0].get_images() and doc[-1].get_images()
+        assert len(doc) == 12
+        assert doc[0].get_images()
+        assert doc[-1].get_images()
     book["pages"][-1]["edit"]["columns"] = 100
     client.put(path + "?revision=2", json=book).raise_for_status()
     assert client.get(path + "/preflight?revision=3").json()["too_small"] == [4]

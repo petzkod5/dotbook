@@ -18,6 +18,8 @@ from .models import Book, Edit, Marker, Page, Subject
 pillow_heif.register_heif_opener()
 MAX_BYTES = 25 * 1024**2
 MAX_PIXELS = 50_000_000
+MIN_FACE = 24
+MIN_SUBJECT_PIXELS = 3
 
 
 def encode(image: Image.Image, fmt: str = "PNG") -> bytes:
@@ -52,14 +54,14 @@ def detect_faces(image: Image.Image) -> list[tuple[int, int, int, int]]:
     small = image.copy()
     small.thumbnail((384, 384))
     side = min(small.size)
-    if side < 24:
+    if side < MIN_FACE:
         return []
     detector = Cascade(data.lbp_frontal_face_cascade_filename())
     faces = detector.detect_multi_scale(
         np.asarray(small),
         scale_factor=1.15,
         step_ratio=1.2,
-        min_size=(24, 24),
+        min_size=(MIN_FACE, MIN_FACE),
         max_size=(side, side),
         min_neighbor_number=7,
     )
@@ -94,7 +96,11 @@ def isolate(image: Image.Image, box: Subject, color: str) -> Image.Image:
     w, h = small.size
     x, y = round(box.left * w), round(box.top * h)
     right, bottom = round(box.right * w), round(box.bottom * h)
-    if right - x < 3 or bottom - y < 3 or (right - x, bottom - y) == (w, h):
+    if (
+        right - x < MIN_SUBJECT_PIXELS
+        or bottom - y < MIN_SUBJECT_PIXELS
+        or (right - x, bottom - y) == (w, h)
+    ):
         raise ValueError("Make the subject box larger and leave some background outside it.")
     mask = np.zeros((h, w), np.uint8)
     # GrabCut seeds its initial color clusters from OpenCV's thread-local RNG.
@@ -132,9 +138,9 @@ def crop(data: bytes, edit: Edit, aspect: float, bound: int) -> Image.Image:
 
 def adjust(data: bytes, edit: Edit, aspect: float, bound: int = 800) -> Image.Image:
     image = crop(data, edit, aspect, bound)
-    if edit.background and edit.subject:
+    if edit.background is not None and edit.subject is not None:
         image = isolate(image, edit.subject, edit.background)
-    elif edit.background:
+    elif edit.background is not None:
         # Restrict removal to the connected backdrop touching a corner.
         pixels = np.array(image)
         mask = np.zeros((image.height + 2, image.width + 2), np.uint8)
@@ -194,7 +200,8 @@ def palette(book: Book, photos: dict[str, bytes]) -> list[Marker]:
         colors=min(256, book.colors * 8), method=Image.Quantize.MEDIANCUT
     )
     raw = quantized.getpalette()
-    assert raw is not None
+    if raw is None:
+        raise RuntimeError("Median cut returned an image without a palette.")
     ids, weights = np.unique(np.asarray(quantized), return_counts=True)
     candidates = np.reshape(np.asarray(raw, dtype=np.uint8), (-1, 3))[ids]
     colors = rgb2lab(candidates)

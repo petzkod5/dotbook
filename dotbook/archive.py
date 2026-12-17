@@ -2,7 +2,7 @@ from io import BytesIO
 from zipfile import ZIP_STORED, BadZipFile, ZipFile, ZipInfo
 
 from .imaging import MAX_BYTES
-from .models import Book
+from .models import MAX_PAGES, Book
 from .repository import MAX_BOOK
 
 
@@ -15,24 +15,28 @@ def pack(book: Book, originals: dict[str, bytes]) -> bytes:
     return output.getvalue()
 
 
+def read(z: ZipFile) -> tuple[Book, dict[str, bytes]]:
+    entries = z.infolist()
+    if (
+        len(entries) > MAX_PAGES + 1
+        or any(
+            i.compress_type != ZIP_STORED or i.file_size > MAX_BYTES or i.flag_bits & 1
+            for i in entries
+        )
+        or sum(i.file_size for i in entries) > MAX_BOOK + 1024**2
+        or z.getinfo("book.json").file_size > 1024**2
+    ):
+        raise ValueError("Unexpected archive size or encoding.")
+    book = Book.model_validate_json(z.read("book.json"))
+    if len(entries) != len(book.photos) + 1:
+        raise ValueError("Unexpected archive contents.")
+    return book, {p: z.read("photos/" + p) for p in book.photos}
+
+
 def unpack(data: bytes) -> tuple[Book, dict[str, bytes]]:
     try:
         with ZipFile(BytesIO(data)) as z:
-            entries = z.infolist()
-            if (
-                len(entries) > 101
-                or any(
-                    i.compress_type != ZIP_STORED or i.file_size > MAX_BYTES or i.flag_bits & 1
-                    for i in entries
-                )
-                or sum(i.file_size for i in entries) > MAX_BOOK + 1024**2
-                or z.getinfo("book.json").file_size > 1024**2
-            ):
-                raise ValueError("Unexpected archive size or encoding.")
-            book = Book.model_validate_json(z.read("book.json"))
-            if len(entries) != len(book.photos) + 1:
-                raise ValueError("Unexpected archive contents.")
-            return book, {p: z.read("photos/" + p) for p in book.photos}
+            return read(z)
     except (BadZipFile, KeyError, RuntimeError, ValueError) as err:
         raise ValueError(
             "Use a complete .dotbook archive from this version of Studio."

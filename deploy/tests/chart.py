@@ -1,9 +1,12 @@
 """Assertions over the packaged manifests. Run with deploy/check-chart.sh."""
 
+import http.client
 import os
+import ssl
 import subprocess
 import tarfile
 from pathlib import Path
+from typing import Any
 
 import pytest
 import yaml
@@ -12,13 +15,18 @@ CHART = Path(os.environ["DOTBOOK_CHART"])
 IMAGE = {"repository": "registry.test:5000/team/studio", "tag": "v2"}
 BASE = {"image": IMAGE, "host": "studio.test"}
 
+type Resources = dict[tuple[str, str], dict[str, Any]]
 
-def render(values=None, *, name="studio", error=False):
+
+def render(
+    values: dict[str, Any] | None = None, *, name: str = "studio", error: bool = False
+) -> Resources:
     result = subprocess.run(
         ["helm", "template", name, str(CHART), "-n", "proof", "-f", "-"],
         input=yaml.safe_dump({**BASE, **(values or {})}),
         text=True,
         capture_output=True,
+        check=False,
     )
     if error:
         assert result.returncode != 0, f"Accepted invalid values: {values}"
@@ -32,11 +40,11 @@ def render(values=None, *, name="studio", error=False):
     return resources
 
 
-def pod(resources, name="studio"):
+def pod(resources: Resources, name: str = "studio") -> dict[str, Any]:
     return resources["Deployment", name]["spec"]["template"]["spec"]
 
 
-def test_distribution_has_no_unexpected_files():
+def test_distribution_has_no_unexpected_files() -> None:
     with tarfile.open(CHART) as chart:
         names = set(chart.getnames())
     assert {
@@ -55,19 +63,17 @@ def test_distribution_has_no_unexpected_files():
             "dotbook/values.yaml",
         ):
             continue
-        assert path.parts[:2] == ("dotbook", "templates") and path.suffix in (
-            ".yaml",
-            ".tpl",
-            ".txt",
-        )
+        assert path.parts[:2] == ("dotbook", "templates")
+        assert path.suffix in {".yaml", ".tpl", ".txt"}
 
 
-def test_private_defaults_and_stable_upgrade_identity():
+def test_private_defaults_and_stable_upgrade_identity() -> None:
     r = render()
     labels = {"app.kubernetes.io/instance": "studio"}
     deploy = r["Deployment", "studio"]["spec"]
     assert deploy["selector"]["matchLabels"] == labels
-    assert deploy["strategy"] == {"type": "Recreate"} and deploy["replicas"] == 1
+    assert deploy["strategy"] == {"type": "Recreate"}
+    assert deploy["replicas"] == 1
     assert pod(r)["volumes"][0]["persistentVolumeClaim"]["claimName"] == "studio-books"
     assert (
         r["PersistentVolumeClaim", "studio-books"]["metadata"]["annotations"][
@@ -110,19 +116,20 @@ def test_private_defaults_and_stable_upgrade_identity():
     assert r["Pod", "studio-check"]["metadata"]["annotations"]["helm.sh/hook"] == "test"
 
 
-def test_legacy_values():
+def test_legacy_values() -> None:
     old = yaml.safe_load((Path(__file__).parents[1] / "examples/legacy.yaml").read_text())
     r = render(old)
     assert pod(r)["containers"][0]["image"] == old["image"]
     assert pod(r)["imagePullSecrets"] == [{"name": "registry-credentials"}]
-    assert r["Middleware", "studio-auth"]["spec"]["basicAuth"]["secret"] == "existing-users"
+    auth = r["Middleware", "studio-auth"]["spec"]["basicAuth"]
+    assert auth["secret"] == "existing-users"  # noqa: S105 Kubernetes Secret name
     assert (
         r["PersistentVolumeClaim", "studio-books"]["spec"]["storageClassName"] == "local-path"
     )
     assert r["IngressRoute", "studio"]["spec"]["tls"]["secretName"] == "existing-certificate"
 
 
-def test_operator_overrides():
+def test_operator_overrides() -> None:
     digest = "sha256:" + "e" * 64
     r = render(
         {
@@ -148,13 +155,17 @@ def test_operator_overrides():
         }
     )
     p = pod(r, "library")
-    assert p["serviceAccountName"] == "operator" and p["nodeSelector"]["pool"] == "private"
+    assert p["serviceAccountName"] == "operator"
+    assert p["nodeSelector"]["pool"] == "private"
     assert not {k for k, n in r} & {"ServiceAccount", "PersistentVolumeClaim", "Middleware"}
     assert p["imagePullSecrets"] == [{"name": "regcred"}]
     c = p["containers"][0]
-    assert c["image"] == IMAGE["repository"] + "@" + digest and c["imagePullPolicy"] == "Always"
-    assert "livenessProbe" not in c and c["readinessProbe"]["timeoutSeconds"] == 12
-    assert c["env"][1]["name"] == "TZ" and c["volumeMounts"][-1]["mountPath"] == "/custom"
+    assert c["image"] == IMAGE["repository"] + "@" + digest
+    assert c["imagePullPolicy"] == "Always"
+    assert "livenessProbe" not in c
+    assert c["readinessProbe"]["timeoutSeconds"] == 12
+    assert c["env"][1]["name"] == "TZ"
+    assert c["volumeMounts"][-1]["mountPath"] == "/custom"
     assert c["volumeMounts"][0]["subPath"] == "studio"
     assert p["volumes"][0]["persistentVolumeClaim"]["claimName"] == "preserved"
     svc = r["Service", "library"]
@@ -170,7 +181,7 @@ def test_operator_overrides():
     assert r["Pod", "library-check"]["spec"]["volumes"][0]["configMap"]["name"] == "trust"
 
 
-def test_backups_retain_and_isolate():
+def test_backups_retain_and_isolate() -> None:
     name = "a" * 53
     r = render(
         {"backup": {"enabled": True, "keep": 3}, "storage": {"class": "-", "subPath": "books"}},
@@ -209,15 +220,17 @@ def test_backups_retain_and_isolate():
     assert policy["ingress"] == policy["egress"] == []
 
 
-def test_internal_ephemeral():
+def test_internal_ephemeral() -> None:
     r = render({"ingress": {"enabled": False}, "storage": {"enabled": False}, "host": ""})
     assert {k for k, n in r} == {"Deployment", "ServiceAccount", "Service", "NetworkPolicy"}
     assert "emptyDir" in pod(r)["volumes"][0]
     assert r["NetworkPolicy", "studio-private"]["spec"]["ingress"] == []
 
 
-@pytest.mark.parametrize("example,kind", [("ingress", "Ingress"), ("gateway", "HTTPRoute")])
-def test_upstream_controller(example, kind):
+@pytest.mark.parametrize(
+    ("example", "kind"), [("ingress", "Ingress"), ("gateway", "HTTPRoute")]
+)
+def test_upstream_controller(example: str, kind: str) -> None:
     config = yaml.safe_load(
         (Path(__file__).parents[1] / f"examples/{example}.yaml").read_text()
     )
@@ -263,7 +276,7 @@ def test_upstream_controller(example, kind):
         {"backup": {"keep": 0}},
         {"backup": {"schedule": "bad"}},
         {"securityContext": {"privileged": True}},
-        {"extraEnv": [{"name": "DOTBOOK_DATA", "value": "/tmp"}]},
+        {"extraEnv": [{"name": "DOTBOOK_DATA", "value": "/tmp"}]},  # noqa: S108 Rejected value
         {"extraVolumeMounts": [{"name": "other", "mountPath": "/data"}]},
         {"networkPolicy": {"ingressFrom": [{}]}},
         {"tests": {"expectedStatus": 200}},
@@ -283,11 +296,11 @@ def test_upstream_controller(example, kind):
         {"minReadySeconds": 600},
     ],
 )
-def test_invalid(values):
+def test_invalid(values: dict[str, Any]) -> None:
     render(values, error=True)
 
 
-def test_existing_backup_claim_and_policy_overrides():
+def test_existing_backup_claim_and_policy_overrides() -> None:
     r = render(
         {
             "storage": {"existingClaim": "library"},
@@ -310,40 +323,41 @@ def test_existing_backup_claim_and_policy_overrides():
     render({"storage": {"accessMode": "ReadWriteMany"}}, error=True)
 
 
-def test_hook_rejects_anonymous_success(monkeypatch):
-    import http.client
-
+def test_hook_rejects_anonymous_success(monkeypatch: pytest.MonkeyPatch) -> None:
     hook = render()["Pod", "studio-check"]["spec"]["containers"][0]
     for var in hook["env"]:
         monkeypatch.setenv(var["name"], var["value"])
-    paths = []
+    paths: list[str] = []
 
     class Connection:
         status = 401
 
-        def __init__(self, host, timeout, context):
-            assert host == "studio.test" and timeout == 10 and context.check_hostname
+        def __init__(self, host: str, timeout: float, context: ssl.SSLContext) -> None:
+            assert host == "studio.test"
+            assert timeout == 10
+            assert context.check_hostname
 
-        def request(self, method, path):
+        def request(self, method: str, path: str) -> None:
             assert method == "GET"
             paths.append(path)
 
-        def getresponse(self):
+        def getresponse(self) -> Connection:
             return self
 
-        def close(self):
+        def close(self) -> None:
             pass
 
     monkeypatch.setattr(http.client, "HTTPSConnection", Connection)
     script = compile(hook["args"][0], "helm-test", "exec")
-    exec(script, {})
+    # Run the rendered hook script itself against the fake connection.
+    exec(script, {})  # noqa: S102
     assert paths == ["/", "/api/health", "/api/books"]
     Connection.status = 200
     with pytest.raises(SystemExit, match="Unexpected anonymous response"):
-        exec(script, {})
+        exec(script, {})  # noqa: S102
 
 
-def test_rollback_owns_both_kubernetes_account_fields():
+def test_rollback_owns_both_kubernetes_account_fields() -> None:
     for config in (
         {},
         {"serviceAccount": {"create": False}},
@@ -353,7 +367,7 @@ def test_rollback_owns_both_kubernetes_account_fields():
         assert spec["serviceAccount"] == spec["serviceAccountName"]
 
 
-def test_backup_binds_before_first_schedule_without_database_access():
+def test_backup_binds_before_first_schedule_without_database_access() -> None:
     original = {"backup": {"enabled": True, "suspend": True}}
     r = render(original)
     job = next(v for (k, _), v in r.items() if k == "Job")
