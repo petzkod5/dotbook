@@ -1,0 +1,28 @@
+DotBook Studio · {{ .Release.Namespace }}/{{ include "dotbook.name" . }}
+
+{{- if .Values.ingress.enabled }}
+Private origin: https://{{ .Values.host }}/
+Confirm anonymous requests to / and /api/books are denied before uploading photos.
+{{- if .Values.tests.enabled }}
+From a cluster with DNS and certificate trust configured, run
+  helm test {{ .Release.Name }} --namespace {{ .Release.Namespace }} --logs
+{{- end }}
+{{- else }}
+Routing is off. For local access only, run
+  kubectl -n {{ .Release.Namespace }} port-forward service/{{ include "dotbook.name" . }} 8000:{{ .Values.service.port }} --address=127.0.0.1
+{{- end }}
+{{- if not .Values.networkPolicy.enabled }}
+WARNING: The chart does not restrict direct pod traffic. Check external policies.
+{{- end }}
+{{- if .Values.storage.enabled }}
+Database claim: {{ include "dotbook.claim" . }}
+{{- if and (not .Values.storage.existingClaim) (not .Values.storage.retain) }}
+WARNING: Uninstalling this release deletes the managed data claim.
+{{- end }}
+{{- else }}
+WARNING: Data in emptyDir is lost when the pod is removed.
+{{- end }}
+{{- if .Values.backup.enabled }}
+Snapshot job: {{ include "dotbook.backupName" . }} · PVC {{ include "dotbook.backupClaim" . }}
+Verify a restore and keep a separate encrypted copy off the cluster.
+{{- end }}

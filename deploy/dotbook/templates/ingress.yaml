@@ -73,7 +73,7 @@ metadata:
   {{- include "dotbook.metadata" $meta | nindent 2 }}
 spec:
   parentRefs:
-    {{- toYaml (required "Set ingress.gateway.parentRefs to an authenticated HTTPS listener" $cfg.gateway.parentRefs) | nindent 4 }}
+    {{- toYaml $cfg.gateway.parentRefs | nindent 4 }}
   hostnames: [{{ $host | quote }}]
   rules:
     - backendRefs:

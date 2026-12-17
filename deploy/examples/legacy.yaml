@@ -1,0 +1,11 @@
+# A 0.1.x values file should upgrade without changing the data claim.
+image: registry.example.org/private/dotbook:2026.12.0
+host: studio.home.example.org
+imagePullSecret: registry-credentials
+authSecret: existing-users
+tlsSecret: existing-certificate
+traefikNamespace: ingress-system
+traefikLabel: traefik
+storage:
+  size: 20Gi
+  class: local-path

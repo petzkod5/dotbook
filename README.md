@@ -15,6 +15,10 @@ Open [DotBook Studio](http://127.0.0.1:8000). First launch opens **Wild Escapes*
 
 The app has no accounts. Anyone who can reach it can read and change every project. Keep it on loopback or protect the entire origin with an authenticated proxy. See [deployment and backups](docs/deployment.md).
 
+## Kubernetes
+
+The [Helm chart](deploy/dotbook/README.md) supports a private service, authenticated Traefik, Ingress and Gateway API. Start with the [deployment profiles](deploy/examples), supply your own Studio image, and review the controller and storage settings. Scheduled verified SQLite snapshots use a separate volume. The GitHub Actions Helm job packages the chart and validates it on Helm 3 and 4.
+
 ## Make a book
 
 1. Choose the folder menu beside the title to rename or switch books. Drop photos on the editor or select **Add photos**. JPEG, PNG, WebP and HEIC still images are supported. The limits are 25 MiB and 50 megapixels per photo, 100 pages and 500 MiB of originals per book.

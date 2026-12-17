@@ -144,3 +144,14 @@ extraVolumes: []
 extraVolumeMounts: []
 initContainers: []
 extraContainers: []
+
+# A single healthy replica cannot be voluntarily evicted with this budget enabled.
+disruptionBudget:
+  enabled: false
+
+# helm test can verify anonymous HTTPS challenges from inside the cluster.
+tests:
+  enabled: true
+  caConfigMap: "" # Optional public CA bundle in key ca.crt. Never mount a TLS private key.
+  expectedStatus: 401
+  timeoutSeconds: 10

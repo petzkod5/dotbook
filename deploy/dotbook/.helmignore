@@ -1,0 +1,17 @@
+.git/
+.gitignore
+.DS_Store
+*.swp
+*.bak
+*.tmp
+*.tgz
+*.sqlite*
+*.dotbook
+*.pdf
+*.pem
+*.key
+*.crt
+.env
+.env.*
+values-*.yaml
+values-*.yml

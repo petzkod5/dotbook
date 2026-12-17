@@ -11,6 +11,9 @@
   {{- end -}}
 {{- end -}}
 {{- if and $v.ingress.enabled (ne $v.ingress.provider "traefik") -}}
+  {{- if and (eq $v.ingress.provider "gateway") (not $v.ingress.gateway.parentRefs) -}}
+    {{- fail "Set ingress.gateway.parentRefs to an authenticated HTTPS listener." -}}
+  {{- end -}}
   {{- if not $v.ingress.externalAuth -}}
     {{- fail "Ingress and Gateway routes require upstream authentication and HTTPS. Configure the controller, then set ingress.externalAuth=true." -}}
   {{- end -}}
@@ -37,4 +40,17 @@
 {{- end -}}
 {{- range $env := $v.extraEnv -}}
   {{- if eq $env.name "DOTBOOK_DATA" -}}{{- fail "DOTBOOK_DATA is reserved for the data volume." -}}{{- end -}}
+{{- end -}}
+{{- range $volume := $v.extraVolumes -}}
+  {{- if has $volume.name (list "books" "scratch") -}}
+    {{- fail "Volume names books and scratch are reserved." -}}
+  {{- end -}}
+{{- end -}}
+{{- range $mount := $v.extraVolumeMounts -}}
+  {{- if has $mount.mountPath (list "/data" "/tmp") -}}
+    {{- fail "Mounts /data and /tmp are reserved." -}}
+  {{- end -}}
+{{- end -}}
+{{- range $container := concat $v.extraContainers $v.initContainers -}}
+  {{- if eq $container.name "studio" -}}{{- fail "Container name studio is reserved." -}}{{- end -}}
 {{- end -}}
