@@ -21,6 +21,7 @@ import {
   type Project,
   request,
 } from "./model";
+import { photoUpload } from "./upload";
 
 export type ExportKind = "interior" | "covers" | "combined";
 export type ProjectEntry = Pick<Project, "id"> & { title: string };
@@ -63,7 +64,7 @@ async function decodeBlobs(blobs: Blob[]): Promise<StoredPhoto[]> {
   }
   const form = new FormData();
   for (const [index, blob] of blobs.entries()) {
-    form.append("files", blob, `photo-${index}`);
+    form.append("files", await photoUpload(blob, "decode"), `photo-${index}`);
   }
   const { photos } = await api<DecodeResponse>("decode", {
     method: "POST",
@@ -360,7 +361,11 @@ export async function requestExport(
     for (const id of new Set(coverIds)) {
       const photo = photos[id];
       if (photo) {
-        form.append("originals", photo.original, id);
+        form.append(
+          "originals",
+          await photoUpload(photo.original, "cover"),
+          id,
+        );
       }
     }
   }
