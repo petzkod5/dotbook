@@ -73,12 +73,16 @@ jobs:
         run: |
           set -euo pipefail
           image="$(printf '%s\n' '${{ steps.meta.outputs.tags }}' | head -n1)"
-          docker run -d --name studio --read-only --tmpfs /tmp --cap-drop ALL \
+          docker run -d --name studio --read-only --tmpfs /tmp --tmpfs /data:uid=10001,gid=10001 --cap-drop ALL \
             --security-opt no-new-privileges -p 127.0.0.1:8000:8000 "$image"
           for _ in $(seq 1 60); do
             if curl -sf http://127.0.0.1:8000/api/health >/dev/null; then break; fi
             sleep 1
           done
-          curl -sf http://127.0.0.1:8000/api/health
-          curl -sf -o /dev/null http://127.0.0.1:8000/
+          if ! curl -sf http://127.0.0.1:8000/api/health || ! curl -sf -o /dev/null http://127.0.0.1:8000/; then
+            echo "--- container logs ---"
+            docker logs studio || true
+            docker rm -f studio >/dev/null || true
+            exit 1
+          fi
           docker rm -f studio >/dev/null
