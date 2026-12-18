@@ -1,0 +1,32 @@
+name: Package visibility
+
+# One-off helper: report (and optionally change) the visibility of the
+# ghcr.io/petzkod5/dotbook package using the workflow token.
+on:
+  workflow_dispatch:
+    inputs:
+      visibility:
+        description: "Leave empty to only report"
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  visibility:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Report package
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh api /user/packages/container/dotbook --jq '{name,visibility,repo:.repository.full_name}' || true
+      - name: Change visibility
+        if: inputs.visibility != ''
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VIS: ${{ inputs.visibility }}
+        run: |
+          gh api -X PATCH /user/packages/container/dotbook/visibility -f visibility="$VIS" || true
