@@ -5,7 +5,8 @@ services:
       - "127.0.0.1:${DOTBOOK_PORT:-8000}:8000"
     restart: unless-stopped
     volumes:
-      - books:/data
+      # Stores only anonymous telemetry.sqlite3; user photos and books stay in the browser.
+      - telemetry:/data
     read_only: true
     tmpfs:
       - /tmp:mode=1777
@@ -14,4 +15,4 @@ services:
     cap_drop:
       - ALL
 volumes:
-  books:
+  telemetry:

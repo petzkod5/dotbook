@@ -6,6 +6,7 @@ from uuid import uuid4
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 MAX_PAGES = 100
+MAX_BOOK = 500 * 1024**2
 # A subject spans at least 5% of each dimension. The margin absorbs float rounding.
 MIN_SUBJECT_SPAN = 0.04999
 Hex = Annotated[str, Field(pattern=r"^#[a-fA-F0-9]{6}$")]

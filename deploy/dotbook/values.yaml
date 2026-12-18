@@ -19,16 +19,18 @@ serviceAccount:
   name: ""
   annotations: {}
 
-# The application has no user accounts. Protect the ENTIRE origin, including /api.
+# Set ingress.public=true for public deployments (e.g. dotbook.app behind Cloudflare).
+# Leave ingress.public=false to enforce auth across the entire origin.
 host: ""
 tlsSecret: dotbook-tls
-authSecret: dotbook-users # Traefik basicAuth Secret with a bcrypt htpasswd file in key users.
+authSecret: dotbook-users # Traefik basicAuth Secret (unused when ingress.public=true).
 ingress:
   enabled: true
+  public: false # When true, omit basicAuth middleware and externalAuth requirement.
   provider: traefik # traefik | kubernetes | gateway
   annotations: {}
   className: "" # Required for networking.k8s.io Ingress.
-  externalAuth: false # Explicitly confirm upstream auth and HTTPS for Ingress / HTTPRoute.
+  externalAuth: false # Explicitly confirm upstream auth and HTTPS for private Ingress / HTTPRoute.
   traefik:
     entryPoints: [websecure]
     authMiddleware: "" # Existing same-namespace auth middleware instead of basicAuth.
@@ -54,9 +56,9 @@ networkPolicy:
   egress: [] # List of NetworkPolicyEgressRule objects. Studio needs no outbound traffic.
 
 storage:
-  enabled: true # false uses disposable emptyDir, never a persistent database.
+  enabled: true # Holds only anonymous telemetry.sqlite3; false uses disposable emptyDir.
   existingClaim: ""
-  size: 20Gi
+  size: 1Gi
   class: "" # Empty uses the cluster default. "-" sets storageClassName to "".
   accessMode: ReadWriteOnce
   subPath: ""
@@ -80,7 +82,7 @@ backup:
   podAnnotations: {}
   storage:
     existingClaim: ""
-    size: 40Gi
+    size: 2Gi
     class: ""
     accessMode: ReadWriteOnce
     annotations: {}

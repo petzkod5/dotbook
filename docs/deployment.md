@@ -7,7 +7,7 @@ Run `docker compose up --build -d` in the repository root. Docker builds React i
 | Setting | Default | Purpose |
 | --- | --- | --- |
 | DOTBOOK_PORT | 8000 | Host port published on 127.0.0.1 by Compose |
-| DOTBOOK_DATA | ./data for native Python, /data in the image | Directory holding studio.sqlite3. Changing it in a container requires a matching writable mount. |
+| DOTBOOK_DATA | ./data for native Python, /data in the image | Directory holding anonymous telemetry.sqlite3 (no user photos or books). Changing it in a container requires a matching writable mount. |
 | DOTBOOK_BENCH | unset | Enables the synthetic 50-page performance test |
 | DOTBOOK_PROOFS | unset | Existing directory for browser screenshots and optional photo comparisons |
 
@@ -38,6 +38,14 @@ curl -fsS http://127.0.0.1:8001/api/health
 ```
 
 Open the restored instance on port 8001. Compare a book's order, settings, numbers and PDF with the source on the same image version. Stop the rehearsal with `docker compose -p "$recovery" down`. Delete its dedicated volume only after checking its identity and confirming the data is disposable. Keep the original image and volume through every upgrade and rollback.
+
+## Public deployment (e.g. dotbook.app behind Cloudflare)
+
+Because books and photos live in browser IndexedDB and the API is stateless, DotBook Studio can be deployed publicly without user accounts. Start from `deploy/examples/public.yaml`:
+
+- Set `host: dotbook.app` and `ingress.public: true` to omit BasicAuth middleware.
+- Keep `storage.enabled: true` with `storage.size: 1Gi` for persistent `telemetry.sqlite3`, or set `storage.enabled: false` to run with an ephemeral `emptyDir`.
+- Set `tests.expectedStatus: 200` so `helm test` verifies `/`, `/api/health`, and `/api/examples` return HTTP 200.
 
 ## Private Kubernetes installation
 

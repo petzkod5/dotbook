@@ -1,6 +1,6 @@
 # DotBook Studio for Kubernetes
 
-This application chart deploys one private Studio workspace with SQLite. It installs no cluster-wide permissions, controllers, secrets or public load balancers. Every authenticated user of an instance can read, change and export **all** of its books. Use separate releases, namespaces, credentials and volumes for separate trust boundaries.
+This application chart deploys DotBook Studio. User books and photos stay in browser IndexedDB; the server stores only anonymous usage telemetry in `telemetry.sqlite3` (or runs fully ephemeral with `storage.enabled: false`). Use `ingress.public: true` (see `deploy/examples/public.yaml`) for public deployments behind Cloudflare, or leave `ingress.public: false` for authenticated private deployments.
 
 ## Before installing
 
@@ -33,7 +33,7 @@ helm upgrade --install studio ./deploy/dotbook \
 helm test studio --kube-context "$KUBE_CONTEXT" -n dotbook --logs
 ```
 
-Use the [deployment guide](https://github.com/petzkod5/dotbook/blob/main/docs/deployment.md) for secret setup, capacity results and offline restore. Inspect the actual certificate and authenticate with a test book. Check uploads, previews and PDFs before adding private photos. The hook checks anonymous HTTPS responses at `/`, `/api/health` and `/api/books` without following redirects or printing response bodies. It does not establish that a permitted login succeeds. Confirm the controller is the only pod traffic source that can reach Studio.
+Use the [deployment guide](https://github.com/petzkod5/dotbook/blob/main/docs/deployment.md) for secret setup, capacity results and offline restore. Inspect the actual certificate and authenticate with a test book. Check uploads, previews and PDFs before adding private photos. The hook checks anonymous HTTPS responses at `/`, `/api/health` and `/api/examples` without following redirects or printing response bodies. It does not establish that a permitted login succeeds. Confirm the controller is the only pod traffic source that can reach Studio.
 
 ## Configure the release
 
@@ -56,7 +56,7 @@ The annotated `values.yaml` lists defaults. Run `helm show values ./deploy/dotbo
 | `networkPolicy.enabled`, `traefikNamespace`, `traefikLabel` | Default peer requires both kube-system namespace and app.kubernetes.io/name=traefik. Disable the policy only when equivalent enforcement exists externally. |
 | `networkPolicy.ingressFrom`, `networkPolicy.egress` | Native peers replace the default. Non-Traefik controllers require explicit peers when policy is enabled. Each peer can reach all app routes directly. No outbound rules by default. Backup policy remains deny-all. |
 | `storage.enabled`, `storage.existingClaim`, `storage.subPath` | Retained managed data PVC by default. A named existing claim is never managed by Helm. A relative subdirectory is optional. Disabling persistence uses emptyDir and loses data when a pod is replaced. |
-| `storage.size`, `storage.class`, `storage.accessMode` | Defaults to 20Gi, cluster default class and ReadWriteOnce. Use "-" for no class or ReadWriteOncePod for exclusive CSI access without backup jobs. |
+| `storage.size`, `storage.class`, `storage.accessMode` | Defaults to 1Gi (for anonymous `telemetry.sqlite3`), cluster default class and ReadWriteOnce. Use "-" for no class or ReadWriteOncePod for exclusive CSI access without backup jobs. |
 | `storage.labels`, `storage.annotations`, `storage.retain` | Applied to managed claims. Setting retain=false allows Helm deletion and can destroy data. Existing claims ignore provisioning settings. |
 | `scratch`, `resources` | emptyDir settings for /tmp and native requests/limits. Memory-backed scratch counts towards memory usage. Budget disk for uploads plus copies and PDFs. |
 | `startupProbe`, `readinessProbe`, `livenessProbe` | Configure enabled, initialDelaySeconds, timeoutSeconds, periodSeconds and failureThreshold independently. Startup/readiness check SQLite. TCP liveness tolerates transient database contention. |
@@ -85,7 +85,7 @@ The scheduled pod runs on the Studio node, mounts the database read-only, and wr
 | Values | Behavior |
 | --- | --- |
 | `backup.schedule`, `backup.timeZone`, `backup.suspend` | Daily at 03:15 Etc/UTC by default. Use a five-field cron expression and a separate [time zone](https://kubernetes.io/docs/concepts/workloads/controllers/cron-jobs/#time-zones). |
-| `backup.storage` | Separate 40Gi retained PVC by default. Configure size, class, accessMode, annotations, labels, retain or existingClaim. The snapshot volume also allows ReadWriteMany if it supports reliable hard links and locking. Never use the data claim as the destination. |
+| `backup.storage` | Separate 2Gi retained PVC by default. Configure size, class, accessMode, annotations, labels, retain or existingClaim. The snapshot volume also allows ReadWriteMany if it supports reliable hard links and locking. Never use the data claim as the destination. |
 | `backup.keep` | Keep seven verified snapshots by default. Reserve room for keep + 1 full databases. The default backup volume will need expansion for a database approaching 5 GiB. A failed save never prunes older snapshots. |
 | `backup.startingDeadlineSeconds`, `backup.activeDeadlineSeconds`, `backup.backoffLimit` | Control missed schedules, total duration and retries. Overlapping CronJob runs are forbidden. Avoid concurrent manual jobs. |
 | `backup.successfulJobsHistoryLimit`, `backup.failedJobsHistoryLimit` | Finished Kubernetes Job history, independent of snapshot retention. |

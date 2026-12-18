@@ -1,8 +1,13 @@
 DotBook Studio · {{ .Release.Namespace }}/{{ include "dotbook.name" . }}
 
 {{- if .Values.ingress.enabled }}
+{{- if .Values.ingress.public }}
+Public origin: https://{{ .Values.host }}/
+User books and photos stay in browser IndexedDB. Only anonymous telemetry is stored on disk.
+{{- else }}
 Private origin: https://{{ .Values.host }}/
-Confirm anonymous requests to / and /api/books are denied before uploading photos.
+Confirm anonymous requests to / and /api/examples are denied before uploading photos.
+{{- end }}
 {{- if .Values.tests.enabled }}
 From a cluster with DNS and certificate trust configured, run
   helm test {{ .Release.Name }} --namespace {{ .Release.Namespace }} --logs
@@ -15,7 +20,7 @@ Routing is off. For local access only, run
 WARNING: The chart does not restrict direct pod traffic. Check external policies.
 {{- end }}
 {{- if .Values.storage.enabled }}
-Database claim: {{ include "dotbook.claim" . }}
+Telemetry database claim: {{ include "dotbook.claim" . }}
 {{- if and (not .Values.storage.existingClaim) (not .Values.storage.retain) }}
 WARNING: Uninstalling this release deletes the managed data claim.
 {{- end }}

@@ -1,42 +1,37 @@
 import { DownloadSimpleIcon, FilePdfIcon } from "@phosphor-icons/react";
 import { type JSX, useEffect, useState } from "react";
 
-import { api, type Book, message } from "./model";
+import { type Book, message, type Preflight } from "./model";
+import { requestPreflight } from "./storage";
 import { Modal, Select } from "./ui";
 
-interface Check {
-  width: number;
-  height: number;
-  minimum_font: number;
-  minimum_gap: number;
-  too_small: number[];
-}
-
 export function Export({
+  bookId,
   book,
-  url,
   save,
   close,
 }: {
+  bookId: string;
   book: Book;
-  url: string;
-  save: (kind: string) => void;
+  save: (kind: "interior" | "covers" | "combined") => void;
   close: () => void;
 }): JSX.Element {
-  const [check, setCheck] = useState<Check>();
+  const [check, setCheck] = useState<Preflight>();
   const [error, setError] = useState("");
   const [printer, setPrinter] = useState("Local print");
   useEffect(() => {
     const controller = new AbortController();
-    api<Check>(url, { signal: controller.signal })
+    requestPreflight(bookId, book, controller.signal)
       .then(setCheck)
       .catch((e: unknown) => {
         if (!controller.signal.aborted) {
           setError(message(e));
         }
       });
-    return () => controller.abort();
-  }, [url]);
+    return () => {
+      controller.abort();
+    };
+  }, [bookId, book]);
   const p = book.print;
   const gutter = Math.max(p.gutter, p.margin);
   const unsafe = !check || check.too_small.length > 0;
@@ -135,12 +130,20 @@ export function Export({
             type="button"
             className={mixam ? "btn" : "primary"}
             disabled={unsafe}
-            onClick={() => save("interior")}
+            onClick={() => {
+              save("interior");
+            }}
           >
             <FilePdfIcon />
             Download interior PDF
           </button>
-          <button type="button" className="btn" onClick={() => save("covers")}>
+          <button
+            type="button"
+            className="btn"
+            onClick={() => {
+              save("covers");
+            }}
+          >
             <DownloadSimpleIcon />
             Download covers PDF
           </button>
@@ -148,7 +151,9 @@ export function Export({
             type="button"
             className={mixam ? "primary" : "btn"}
             disabled={unsafe}
-            onClick={() => save("combined")}
+            onClick={() => {
+              save("combined");
+            }}
           >
             <FilePdfIcon />
             Download combined PDF

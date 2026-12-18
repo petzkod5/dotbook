@@ -11,13 +11,13 @@ docker compose up --build -d
 docker compose ps
 ```
 
-Open [DotBook Studio](http://127.0.0.1:8000). First launch opens **Wild Escapes**, an editable book of original illustrations. Choose **New book** for a blank project. The named volume survives `docker compose down`. Avoid `down -v` unless you intend to erase it.
+Open [DotBook Studio](http://127.0.0.1:8000). First launch opens **Wild Escapes**, an editable book of original illustrations. Choose **New book** for a blank project.
 
-The app has no accounts. Anyone who can reach it can read and change every project. Keep it on loopback or protect the entire origin with an authenticated proxy. See [deployment and backups](docs/deployment.md).
+Books and uploaded photos stay in your browser's IndexedDB storage and never persist on the server. The FastAPI backend processes decode, preview, preflight, and PDF export requests in memory and discards uploads immediately. The named `telemetry` volume stores only anonymous event counts in `telemetry.sqlite3` (event name, HTTP status, duration, page count) with no PII, photos, or book content. See [deployment and backups](docs/deployment.md).
 
 ## Kubernetes
 
-The [Helm chart](deploy/dotbook/README.md) supports a private service, authenticated Traefik, Ingress and Gateway API. Start with the [deployment profiles](deploy/examples), supply your own Studio image, and review the controller and storage settings. Scheduled verified SQLite snapshots use a separate volume. The GitHub Actions Helm job packages the chart and validates it on Helm 3 and 4.
+The [Helm chart](deploy/dotbook/README.md) supports public deployments behind Cloudflare (`ingress.public: true`, see `deploy/examples/public.yaml`) as well as private authenticated Traefik, Ingress and Gateway API setups. Start with the [deployment profiles](deploy/examples), supply your own Studio image, and review the controller and storage settings. Scheduled verified SQLite snapshots use a separate volume. The GitHub Actions Helm job packages the chart and validates it on Helm 3 and 4.
 
 ## Make a book
 

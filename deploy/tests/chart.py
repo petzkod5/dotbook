@@ -351,7 +351,7 @@ def test_hook_rejects_anonymous_success(monkeypatch: pytest.MonkeyPatch) -> None
     script = compile(hook["args"][0], "helm-test", "exec")
     # Run the rendered hook script itself against the fake connection.
     exec(script, {})  # noqa: S102
-    assert paths == ["/", "/api/health", "/api/books"]
+    assert paths == ["/", "/api/health", "/api/examples"]
     Connection.status = 200
     with pytest.raises(SystemExit, match="Unexpected anonymous response"):
         exec(script, {})  # noqa: S102
@@ -381,3 +381,19 @@ def test_backup_binds_before_first_schedule_without_database_access() -> None:
     # A changed immutable Job template must have a different resource name.
     newer = render({**original, "image": {"repository": "repo", "tag": "v3"}})
     assert ("Job", job["metadata"]["name"]) not in newer
+
+
+def test_public_deployment_omits_basic_auth() -> None:
+    r = render(
+        {
+            "host": "dotbook.app",
+            "ingress": {"public": True},
+            "storage": {"enabled": False},
+            "tests": {"expectedStatus": 200},
+        }
+    )
+    assert ("Middleware", "studio-auth") not in r
+    assert ("PersistentVolumeClaim", "studio-books") not in r
+    route = r["IngressRoute", "studio"]["spec"]
+    assert route["routes"][0]["match"] == "Host(`dotbook.app`)"
+    assert "middlewares" not in route["routes"][0]

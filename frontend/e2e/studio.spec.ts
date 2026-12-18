@@ -69,16 +69,33 @@ test("inspect the example, switch modes and check tablet controls", async ({
   expect(errors).toEqual([]);
 });
 
+function multipartField(body: string, name: string): string | null {
+  const marker = `name="${name}"\r\n\r\n`;
+  const start = body.indexOf(marker);
+  if (start === -1) {
+    return null;
+  }
+  const rest = body.slice(start + marker.length);
+  const end = rest.indexOf("\r\n--");
+  return end === -1 ? rest : rest.slice(0, end);
+}
+
 test("load the adjusted PNG only for the selected page and revision", async ({
   page,
 }) => {
-  await page.request.post("/api/books?example=true");
-  const requests: URL[] = [];
-  page.on("request", (request) => {
-    const url = new URL(request.url());
-    if (url.pathname.includes("/preview/")) {
-      requests.push(url);
-    }
+  const requests: {
+    pageId: string | null;
+    processed: string | null;
+    book: string | null;
+  }[] = [];
+  await page.route("**/api/preview", async (route) => {
+    const raw = route.request().postDataBuffer()?.toString("utf8") ?? "";
+    requests.push({
+      pageId: multipartField(raw, "page_id"),
+      processed: multipartField(raw, "processed"),
+      book: multipartField(raw, "book"),
+    });
+    await route.continue();
   });
   await start(page);
   for (const mode of ["Original", "Compare", "Puzzle"]) {
@@ -87,9 +104,7 @@ test("load the adjusted PNG only for the selected page and revision", async ({
   await expect(
     page.getByRole("img", { name: "Numbered puzzle" }),
   ).toBeVisible();
-  expect(requests.map((url) => url.searchParams.get("processed"))).toEqual([
-    "false",
-  ]);
+  expect(requests.map((r) => r.processed)).toEqual(["false"]);
 
   const adjusted = page.getByRole("img", { name: "Adjusted preview" });
   await button(page, "Adjusted").click();
@@ -110,13 +125,13 @@ test("load the adjusted PNG only for the selected page and revision", async ({
   await page.getByRole("slider", { name: "Crop zoom" }).press("ArrowRight");
   await expect(adjusted).not.toHaveAttribute("src", second);
   await adjusted.evaluate((image: HTMLImageElement) => image.decode());
-  expect(
-    requests.slice(1).map((url) => url.searchParams.get("processed")),
-  ).toEqual(["true", "true", "true"]);
-  expect(requests[1]?.pathname).not.toBe(requests[2]?.pathname);
-  expect(requests[2]?.searchParams.get("revision")).not.toBe(
-    requests[3]?.searchParams.get("revision"),
-  );
+  expect(requests.slice(1).map((r) => r.processed)).toEqual([
+    "true",
+    "true",
+    "true",
+  ]);
+  expect(requests[1]?.pageId).not.toBe(requests[2]?.pageId);
+  expect(requests[2]?.book).not.toBe(requests[3]?.book);
   await expect(page.getByRole("alert")).toHaveCount(0);
 });
 
@@ -170,7 +185,6 @@ test("keep physical markers and page order across a portable project round trip"
       origins.add(new URL(r.url()).origin);
     }
   });
-  await page.request.post("/api/books?example=true");
   await start(page);
   await button(page, "Page 01 options").click();
   await page.getByRole("menuitem", { name: "Duplicate" }).click();
@@ -220,7 +234,6 @@ test("keep physical markers and page order across a portable project round trip"
 test("isolate a subject on the crop and retain the selection", async ({
   page,
 }) => {
-  await page.request.post("/api/books?example=true");
   await start(page);
   await button(page, "The Red Fox Page 02").click();
   await button(page, "Adjusted").click();

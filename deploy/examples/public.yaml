@@ -1,0 +1,17 @@
+# Public deployment behind Cloudflare (e.g. dotbook.app).
+# Books and user photos live exclusively in browser IndexedDB; /data holds only
+# anonymous telemetry.sqlite3 (set storage.enabled=false to use emptyDir).
+image:
+  repository: ghcr.io/petzkod5/dotbook
+  tag: "2026.12.0"
+host: dotbook.app
+tlsSecret: dotbook-tls
+ingress:
+  enabled: true
+  public: true
+  provider: traefik
+storage:
+  enabled: true
+  size: 1Gi
+tests:
+  expectedStatus: 200

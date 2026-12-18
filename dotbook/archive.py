@@ -2,8 +2,7 @@ from io import BytesIO
 from zipfile import ZIP_STORED, BadZipFile, ZipFile, ZipInfo
 
 from .imaging import MAX_BYTES
-from .models import MAX_PAGES, Book
-from .repository import MAX_BOOK
+from .models import MAX_BOOK, MAX_PAGES, Book
 
 
 def pack(book: Book, originals: dict[str, bytes]) -> bytes:

@@ -32,35 +32,33 @@ import { createRoot } from "react-dom/client";
 
 import { Export } from "./Export";
 import { Inspector } from "./Inspector";
-import {
-  api,
-  download,
-  message,
-  move,
-  number,
-  photoUrl,
-  type Project,
-  request,
-} from "./model";
+import { download, message, move, number, type Project } from "./model";
 import { Palette } from "./Palette";
+import {
+  addPhotos,
+  createProject,
+  deleteProject,
+  exportArchive,
+  type ExportKind,
+  importArchive,
+  listProjects,
+  openProject,
+  type ProjectEntry,
+  requestExport,
+  saveProject,
+} from "./storage";
 import { Divider, Dropdown, Item, Modal } from "./ui";
 import { useBook } from "./useBook";
 import { type Mode, Workspace } from "./Workspace";
 
-type Entry = Pick<Project, "id"> & { title: string };
-const list = () => api<Entry[]>("books");
-const create = (example = false) =>
-  api<Project>(`books?example=${String(example)}`, { method: "POST" });
-const openProject = (id: string) => api<Project>(`books/${id}`);
-
 /** Opens the last book, else the first, else a new one: an example on the very first visit. */
 async function boot(): Promise<Project> {
-  const entries = await list();
+  const entries = await listProjects();
   const last = localStorage.getItem("lastBook");
   const current = entries.find((b) => b.id === last) ?? entries[0];
   return current
     ? openProject(current.id)
-    : create(localStorage.getItem("started") === null);
+    : createProject(localStorage.getItem("started") === null);
 }
 function App(): JSX.Element {
   const [initial, setInitial] = useState<Project>();
@@ -141,14 +139,15 @@ function Studio({
     accept,
     undo,
     redo,
-    path,
+    thumbUrls,
+    workingUrls,
     result,
     error,
     fail,
     busy,
     updating,
   } = useBook(initial, mode === "Adjusted");
-  const [projects, setProjects] = useState<Entry[]>([]);
+  const [projects, setProjects] = useState<ProjectEntry[]>([]);
   const [modal, setModal] = useState("");
   const [pending, setPending] = useState("");
   const [focus, setFocus] = useState(false);
@@ -158,7 +157,6 @@ function Studio({
   const uploadRef = useRef<HTMLInputElement>(null);
   const backupRef = useRef<HTMLInputElement>(null);
   const index = page ? book.pages.indexOf(page) : -1;
-  const revision = `?revision=${saved.revision}`;
   const close = () => {
     setModal("");
   };
@@ -167,7 +165,7 @@ function Studio({
   };
   const locked = busy || !!pending;
   const refresh = () => {
-    list()
+    listProjects()
       .then(setProjects)
       .catch((e: unknown) => {
         fail(message(e));
@@ -188,23 +186,26 @@ function Studio({
     }
   }
   async function photos(files: FileList) {
-    const form = new FormData();
-    Array.from(files).forEach((f) => form.append("files", f));
     await action("Adding photos", async () => {
-      const result = await api<Project>(`${path}/photos${revision}`, {
-        method: "POST",
-        body: form,
-      });
-      accept(result, result.book.pages[book.pages.length]?.id);
+      const nextProject = await addPhotos(
+        initial.id,
+        book,
+        saved.revision,
+        Array.from(files),
+      );
+      accept(nextProject, nextProject.book.pages[book.pages.length]?.id);
       setDrawer("");
     });
   }
-  function save(kind: string) {
+  function save(kind: ExportKind | "archive") {
     close();
     void action("Preparing download", async () => {
-      const response = await request(`${path}/export/${kind}${revision}`);
+      const blob =
+        kind === "archive"
+          ? await exportArchive(initial.id, book)
+          : await requestExport(initial.id, book, kind);
       download(
-        await response.blob(),
+        blob,
         book.title + (kind === "archive" ? ".dotbook" : `-${kind}.pdf`),
       );
     });
@@ -250,11 +251,11 @@ function Studio({
     }
     close();
     void action("Removing page", async () => {
-      const response = await api<Project>(path + revision, {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ...book, pages, print }),
-      });
+      const response = await saveProject(
+        initial.id,
+        { ...book, pages, print },
+        saved.revision,
+      );
       accept(response, pages[Math.min(index, pages.length - 1)]?.id);
     });
   }
@@ -321,11 +322,9 @@ function Studio({
           if (!file) {
             return;
           }
-          const form = new FormData();
-          form.append("file", file);
           e.target.value = "";
           void action("Opening project", async () => {
-            load(await api<Project>("import", { method: "POST", body: form }));
+            load(await importArchive(file));
           });
         }}
       />
@@ -369,7 +368,7 @@ function Studio({
             disabled={locked}
             onSelect={() =>
               void action("Creating book", async () => {
-                load(await create());
+                load(await createProject());
               })
             }
           >
@@ -422,7 +421,7 @@ function Studio({
             disabled={locked}
             onSelect={() =>
               void action("Opening example", async () => {
-                load(await create(true));
+                load(await createProject(true));
               })
             }
           >
@@ -590,7 +589,7 @@ function Studio({
               >
                 <img
                   alt=""
-                  src={photoUrl(initial.id, p, true)}
+                  src={thumbUrls[p.photo] ?? ""}
                   draggable={false}
                   loading="lazy"
                 />
@@ -668,7 +667,7 @@ function Studio({
           disabled={locked}
           onClick={() =>
             void action("Creating book", async () => {
-              load(await create());
+              load(await createProject());
             })
           }
         >
@@ -681,7 +680,7 @@ function Studio({
         mode={mode}
         setMode={setMode}
         page={page}
-        source={page ? photoUrl(initial.id, page) : ""}
+        source={page ? (workingUrls[page.photo] ?? "") : ""}
         result={result}
         style={book.print}
         updating={updating}
@@ -721,7 +720,7 @@ function Studio({
                   choose(p.id);
                 }}
               >
-                <img src={photoUrl(initial.id, p, true)} alt="" />
+                <img src={thumbUrls[p.photo] ?? ""} alt="" />
                 <span>
                   {number(i)} · {p.name}
                 </span>
@@ -777,7 +776,7 @@ function Studio({
               {modal === "Delete book"
                 ? `Remove “${
                     book.title
-                  }” and all of its photos from this instance?`
+                  }” and all of its photos from this browser?`
                 : `Remove “${page?.name ?? ""}” from this book?`}{" "}
               This cannot be undone.
             </p>
@@ -794,7 +793,7 @@ function Studio({
                   } else {
                     close();
                     void action("Deleting book", async () => {
-                      await request(path + revision, { method: "DELETE" });
+                      await deleteProject(initial.id);
                       load(await boot());
                     });
                   }
@@ -807,12 +806,7 @@ function Studio({
         </Modal>
       )}
       {modal === "Export PDF" && (
-        <Export
-          book={book}
-          url={`${path}/preflight${revision}`}
-          save={save}
-          close={close}
-        />
+        <Export bookId={initial.id} book={book} save={save} close={close} />
       )}
       {error && (
         <div className="notice row" role="alert">
