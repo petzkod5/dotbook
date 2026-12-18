@@ -1,8 +1,23 @@
-import { MAX_BYTES } from "./model";
+import { MAX_BYTES, type Print } from "./model";
 
 const MAX_PIXELS = 50_000_000;
 const WORKING_EDGE = 1400;
-const COVER_EDGE = 18 * 300; // Largest supported trim at 300 ppi.
+
+// Bound the upload by the trim. The PDF renderer fits it inside the margins.
+function coverEdge({ paper, width, height }: Print): number {
+  switch (paper) {
+    case "Letter":
+      return 3300;
+    case "A4":
+      return 3508;
+    case "A5":
+      return 2481;
+    case "8 × 8":
+      return 2400;
+    default:
+      return Math.ceil(Math.min(18, Math.max(width, height)) * 300);
+  }
+}
 
 // Archives store untyped blobs. Only transcode formats accepted by /api/decode,
 // and leave animated images for the server's still-photo validation.
@@ -27,28 +42,28 @@ async function stillFormat(
 
 async function isStillPng(blob: Blob): Promise<boolean> {
   // APNG has an acTL chunk before the first IDAT.
-  const data = new DataView(await blob.arrayBuffer());
-  for (
-    let offset = 8;
-    offset + 12 <= data.byteLength;
-    offset += 12 + data.getUint32(offset)
-  ) {
-    const chunk = String.fromCharCode(
-      ...new Uint8Array(data.buffer, offset + 4, 4),
-    );
+  let offset = 8;
+  while (offset + 12 <= blob.size) {
+    const header = await blob.slice(offset, offset + 8).arrayBuffer();
+    const chunk = String.fromCharCode(...new Uint8Array(header, 4, 4));
     if (chunk === "acTL") {
       return false;
     }
     if (chunk === "IDAT") {
       return true;
     }
+    offset += 12 + new DataView(header).getUint32(0);
   }
   return false;
 }
 
-function encode(canvas: HTMLCanvasElement, type: string): Promise<Blob | null> {
+function encode(
+  canvas: HTMLCanvasElement,
+  type: string,
+  quality = 0.96,
+): Promise<Blob | null> {
   return new Promise((resolve) => {
-    canvas.toBlob(resolve, type, 0.96);
+    canvas.toBlob(resolve, type, quality);
   });
 }
 
@@ -71,8 +86,13 @@ async function resize(
     context.imageSmoothingQuality = "high";
     context.drawImage(image, 0, 0, canvas.width, canvas.height);
     let resized = await encode(canvas, type);
-    if (resized && resized.size > MAX_BYTES && type === "image/png") {
-      resized = await encode(canvas, "image/webp");
+    // Browsers without a WebP encoder can return PNG instead. Composite
+    // onto the white page before switching to a format without alpha.
+    if (!resized || resized.size > MAX_BYTES) {
+      context.globalCompositeOperation = "destination-over";
+      context.fillStyle = "#fff";
+      context.fillRect(0, 0, canvas.width, canvas.height);
+      resized = await encode(canvas, "image/jpeg", 0.9);
     }
     if (!resized || resized.size > MAX_BYTES) {
       throw new Error("Could not resize the photo.");
@@ -90,7 +110,7 @@ async function resize(
 
 export async function photoUpload(
   original: Blob,
-  purpose: "decode" | "cover",
+  cover?: Print,
 ): Promise<Blob> {
   const format = await stillFormat(original);
   if (!format) {
@@ -119,9 +139,8 @@ export async function photoUpload(
       return original;
     }
 
-    const edge = purpose === "decode" ? WORKING_EDGE : COVER_EDGE;
-    const type =
-      format === "png" || format === "webp" ? "image/png" : "image/jpeg";
+    const edge = cover ? coverEdge(cover) : WORKING_EDGE;
+    const type = format === "heic" ? "image/jpeg" : `image/${format}`;
     return await resize(image, edge, type);
   } finally {
     image.removeAttribute("src");

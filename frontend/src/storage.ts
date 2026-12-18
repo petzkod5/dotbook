@@ -64,7 +64,7 @@ async function decodeBlobs(blobs: Blob[]): Promise<StoredPhoto[]> {
   }
   const form = new FormData();
   for (const [index, blob] of blobs.entries()) {
-    form.append("files", await photoUpload(blob, "decode"), `photo-${index}`);
+    form.append("files", await photoUpload(blob), `photo-${index}`);
   }
   const { photos } = await api<DecodeResponse>("decode", {
     method: "POST",
@@ -363,7 +363,7 @@ export async function requestExport(
       if (photo) {
         form.append(
           "originals",
-          await photoUpload(photo.original, "cover"),
+          await photoUpload(photo.original, book.print),
           id,
         );
       }
