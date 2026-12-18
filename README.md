@@ -21,7 +21,7 @@ The [Helm chart](deploy/dotbook/README.md) supports public deployments behind Cl
 
 ## Make a book
 
-1. Choose the folder menu beside the title to rename or switch books. Drop photos on the editor or select **Add photos**. JPEG, PNG, WebP and HEIC still images are supported. The limits are 25 MiB and 50 megapixels per photo, 100 pages and 500 MiB of originals per book.
+1. Choose the folder menu beside the title to rename or switch books. Drop photos on the editor or select **Add photos**. JPEG, PNG, WebP and HEIC still images are supported. For photos over 50 megapixels, Studio automatically resizes a copy before upload and keeps your original in the browser and saved project. If your browser cannot read the format (for example, HEIC), the server’s 50-megapixel limit still applies. The limits are 25 MiB per original, 100 pages and 500 MiB of originals per book.
 2. Choose **Photo** and **Adjusted** to frame the subject. Use crop zoom and position to feature faces. Use **Replace background** for a plain backdrop or **Select subject** and draw a box around the part to keep. Compare the crop and mosaic before printing.
 3. Choose **Mosaic** for shape and density. For a real marker, turn on **Set dimensions in mm** and set diameter and gap. Dot spacing is measured between the paths, so the printed outline takes some of the gap. Use the wheel or zoom buttons and drag to pan. Double-click to reset.
 4. Choose **Edit palette** to enter or sample physical swatches. Automatic colors can change with the pictures and edits. Choose **Apply fixed palette** to lock assignments before you print or order pens. The two-digit puzzle number is the marker's position in the list. Codes and names appear on an automatic reference sheet. Swatches are approximations. The app contains no manufacturer color claims.
@@ -46,7 +46,7 @@ Download the six-page synthetic kit under **Export PDF**. See [print preparation
 
 Start with portrait US Letter, a 0.75 inch left Wire-O margin, 0.375 inch outside margins and single-sided coloring pages. Choose heavyweight smooth uncoated paper. Print at actual size and test ink spread and bleed-through with a backing sheet. For double-sided equipment choose mirrored margins or explicit blank backs. The latter doubles every interior sheet, including the key.
 
-Numbers shrink to fit. Interior export rejects labels under 4 pt. Reduce density or increase diameter, especially on A5. Prefer larger dots for accessibility. Vector artwork stays inside the safe area. Bleed adds white space outside the TrimBox. The separate cover PDF contains front and back in reading order. Optional photo covers use the original uncropped photo at 300 ppi or higher. Verify the printer's template, RGB handling, proof and cover upload order. See [printer research and design decisions](docs/architecture.md).
+Numbers shrink to fit. Interior export rejects labels under 4 pt. Reduce density or increase diameter, especially on A5. Prefer larger dots for accessibility. Vector artwork stays inside the safe area. Bleed adds white space outside the TrimBox. The separate cover PDF contains front and back in reading order. Optional photo covers use the uncropped photo at 300 ppi or higher. Verify the printer's template, RGB handling, proof and cover upload order. See [printer research and design decisions](docs/architecture.md).
 
 ## Development
 

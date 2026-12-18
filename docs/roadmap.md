@@ -15,6 +15,8 @@ The [0.2 chart](../deploy/dotbook/README.md) adds deployment profiles, snapshot 
 
 The [runtime improvements](architecture.md#preview-and-export-performance) cover indexed thumbnail reads, automatic palette reuse, deferred adjusted previews and reusable vector cells. Regression tests check upgrades from the previous SQLite schema, marker changes across pages, revision handling and matching puzzle and answer cells. The 50-puzzle benchmark remains opt-in.
 
+The browser upload test covers a mixed batch with a 50.3-megapixel photo, checks the working image dimensions and verifies that a saved project retains the original and reopens.
+
 ### Deferred physical verification · [#1](https://github.com/petzkod5/dotbook/issues/1)
 
 The software and digital proofs are available. The following measurements require a real bound print and real pens. No printer preset has physical approval.

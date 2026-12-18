@@ -285,3 +285,63 @@ test("review print guidance and download a synthetic proof and combined book", a
   await button(page, "Download combined PDF").click();
   expect((await combined).suggestedFilename()).toContain("-combined.pdf");
 });
+
+test("resize a 50.3 MP photo for upload and reopen the untouched original", async ({
+  page,
+}) => {
+  await start(page);
+  await button(page, "New book").click();
+  await expect(page.getByText("Add your first photo")).toBeVisible();
+
+  const base64 = await page.evaluate(() => {
+    const canvas = document.createElement("canvas");
+    canvas.width = 8192;
+    canvas.height = 6144;
+    const context = canvas.getContext("2d");
+    if (!context) {
+      throw new Error("Cannot create the synthetic photo.");
+    }
+    context.fillStyle = "#168887";
+    context.fillRect(0, 0, 4096, 6144);
+    const url = canvas.toDataURL("image/jpeg");
+    canvas.width = 0;
+    return url.slice(url.indexOf(",") + 1);
+  });
+  const original = Buffer.from(base64, "base64");
+  const normal = await readFile(example);
+  const decode = page.waitForRequest("**/api/decode");
+  await page.getByLabel("Add photo files").setInputFiles([
+    { name: "Large.jpg", mimeType: "image/jpeg", buffer: original },
+    { name: "Normal.png", mimeType: "image/png", buffer: normal },
+  ]);
+  await expect(button(page, "Large Page 01")).toBeVisible();
+  await expect(button(page, "Normal Page 02")).toBeVisible();
+  const sent = Number(await (await decode).headerValue("content-length"));
+  expect(sent).toBeGreaterThan(normal.length);
+  expect(sent).toBeLessThan(normal.length + original.length);
+  await button(page, "Original").click();
+  const image = page.getByAltText("Large", { exact: true });
+  await expect(image).toHaveJSProperty("naturalWidth", 1400);
+  await expect(image).toHaveJSProperty("naturalHeight", 1050);
+
+  await button(page, "Print").click();
+  await page
+    .getByRole("combobox", { name: "Front cover", exact: true })
+    .selectOption({ label: "Photo · Large" });
+  await button(page, "Export PDF").click();
+  const covers = page.waitForEvent("download");
+  await button(page, "Download covers PDF").click();
+  expect((await covers).suggestedFilename()).toContain("covers.pdf");
+
+  await button(page, "Untitled book").click();
+  const saved = page.waitForEvent("download");
+  await page.getByRole("menuitem", { name: "Save project file" }).click();
+  const archive = await (await saved).path();
+  expect((await readFile(archive)).includes(original)).toBe(true);
+  await button(page, "New book").click();
+  await expect(page.getByText("Add your first photo")).toBeVisible();
+  await page.getByLabel("Import book file").setInputFiles(archive);
+  await expect(button(page, "Large Page 01")).toBeVisible();
+  await expect(page.getByRole("img", { name: "Colored mosaic" })).toBeVisible();
+  await expect(page.getByRole("alert")).toHaveCount(0);
+});
