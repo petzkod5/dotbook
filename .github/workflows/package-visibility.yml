@@ -1,18 +1,19 @@
 name: Package visibility
 
-# One-off helper: report (and optionally change) the visibility of the
-# ghcr.io/petzkod5/dotbook package using the workflow token.
+# Temporary helper for the dotbook.app deploy: report the GHCR package, and
+# export the published image as a workflow artifact so it can be imported on
+# the cluster node while the package is private.
 on:
   workflow_dispatch:
     inputs:
-      visibility:
-        description: "Leave empty to only report"
+      tag:
+        description: "Image tag to export"
         required: false
-        default: ""
+        default: "latest"
 
 permissions:
   contents: read
-  packages: write
+  packages: read
 
 jobs:
   visibility:
@@ -23,10 +24,21 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           gh api /user/packages/container/dotbook --jq '{name,visibility,repo:.repository.full_name}' || true
-      - name: Change visibility
-        if: inputs.visibility != ''
+      - name: Log in to GHCR
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Export image
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          VIS: ${{ inputs.visibility }}
+          TAG: ${{ inputs.tag }}
         run: |
-          gh api -X PATCH /user/packages/container/dotbook/visibility -f visibility="$VIS" || true
+          docker pull "ghcr.io/petzkod5/dotbook:$TAG"
+          docker save "ghcr.io/petzkod5/dotbook:$TAG" | gzip > dotbook-image.tar.gz
+          ls -l dotbook-image.tar.gz
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dotbook-image
+          path: dotbook-image.tar.gz
+          retention-days: 2
