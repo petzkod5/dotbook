@@ -33,8 +33,12 @@ def decode(data: bytes) -> tuple[bytes, bytes]:
         raise ValueError("Photo exceeds 25 MiB.")
     try:
         with Image.open(BytesIO(data), formats=["JPEG", "PNG", "WEBP", "HEIF"]) as src:
-            if src.width * src.height > MAX_PIXELS or getattr(src, "is_animated", False):
+            if src.width * src.height > MAX_PIXELS:
                 raise ValueError("Use a still photo up to 50 megapixels.")
+            # MPO and HEIF store extra still images (gain maps, depth, alternate
+            # views) as frames; the primary image is already the current frame.
+            if getattr(src, "is_animated", False) and src.format not in {"MPO", "HEIF"}:
+                raise ValueError("Use a still photo, not an animation.")
             src.draft("RGB", (1600, 1600))
             image = ImageOps.exif_transpose(src)
             image.thumbnail((1400, 1400), Image.Resampling.LANCZOS)

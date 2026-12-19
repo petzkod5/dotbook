@@ -103,6 +103,49 @@ def test_formats(fmt: str) -> None:
         assert np.asarray(image)[0, 0, 0] > 235
 
 
+def frames(fmt: str, colors: tuple[str, ...], size: tuple[int, int] = (40, 60)) -> bytes:
+    images = [Image.new("RGB", size, color) for color in colors]
+    data = BytesIO()
+    images[0].save(data, fmt, save_all=True, append_images=images[1:])
+    return data.getvalue()
+
+
+def decoded_color(data: bytes) -> tuple[int, ...]:
+    with Image.open(BytesIO(decode(data)[0])) as image:
+        pixel = image.convert("RGB").getpixel((5, 5))
+    assert isinstance(pixel, tuple)
+    return pixel
+
+
+def test_mpo_still_decodes_primary_image() -> None:
+    # iPhone HDR JPEGs are MPOs: the photo plus a gain-map frame.
+    data = frames("MPO", ("red", "blue"))
+    with Image.open(BytesIO(data)) as source:
+        assert source.format == "MPO"
+        assert getattr(source, "n_frames", 1) == 2
+    red, _, blue = decoded_color(data)
+    assert red > 200
+    assert blue < 50
+
+
+def test_heif_with_extra_top_level_image_decodes_primary() -> None:
+    red, _, blue = decoded_color(frames("HEIF", ("red", "blue")))
+    assert red > 200
+    assert blue < 50
+
+
+@pytest.mark.parametrize("fmt", ["WEBP", "PNG"])
+def test_animation_rejected_with_animation_message(fmt: str) -> None:
+    with pytest.raises(ValueError, match=r"^Use a still photo, not an animation.$") as err:
+        decode(frames(fmt, ("red", "blue")))
+    assert err.value.__cause__ is None
+
+
+def test_oversized_photo_keeps_megapixel_message() -> None:
+    with pytest.raises(ValueError, match=r"^Use a still photo up to 50 megapixels.$"):
+        decode(frames("PNG", ("red",), (8000, 6300)))
+
+
 def test_orientation_background_and_crop() -> None:
     photo = Image.new("RGB", (100, 40), "white")
     exif = Image.Exif()
