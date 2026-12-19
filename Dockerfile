@@ -1,4 +1,4 @@
-FROM node:26.15.0-trixie-slim AS frontend
+FROM node:26.15.1-trixie-slim AS frontend
 WORKDIR /web
 COPY frontend/package*.json ./
 RUN npm install --global "$(node -p 'require("./package.json").packageManager')" && npm ci
