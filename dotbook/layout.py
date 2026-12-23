@@ -14,6 +14,18 @@ from .models import Page, Print, Side
 # Puzzle numbers below this size in points are unreadable and block export.
 MIN_FONT = 4
 MIN_ROWS = 2
+# Books with this many markers can print three-digit labels.
+THREE_DIGIT_MARKERS = 100
+# Label size as a fraction of the dot diameter minus its outline, by shape and
+# label width. Three-digit labels fill most of a dot at the smaller ratios.
+# One- and two-digit labels are narrower, so they can be larger and still clear
+# the outline.
+LABEL_RATIO = {
+    (False, False): 0.65,
+    (False, True): 0.58,
+    (True, False): 0.54,
+    (True, True): 0.51,
+}
 
 
 @dataclass(frozen=True)
@@ -106,11 +118,21 @@ def legend_layout(labels: list[str], width: float) -> tuple[int, float]:
     return best
 
 
-def grid(page: Page, style: Print, count: int, keys: int | None = None) -> Grid:
+def grid(
+    page: Page,
+    style: Print,
+    count: int,
+    keys: int | None = None,
+    *,
+    markers: int | None = None,
+) -> Grid:
+    """Lay out a page. `count` sizes the key; `markers` is the book's marker count."""
     area = sheet(style)
     edit = page.edit
     stagger = edit.shape in ("staggered", "hexagon")
     cols = edit.columns
+    if markers is None:
+        markers = count
     if keys is None:
         keys = min(12, int(area.w // 32))
     legend = (10 + 17 * ((count + keys - 1) // keys)) if page.legend else 0
@@ -127,9 +149,8 @@ def grid(page: Page, style: Print, count: int, keys: int | None = None) -> Grid:
     rows = int((available - pitch) // step) + 1
     if rows < MIN_ROWS:
         raise ValueError("Too little space for dots. Reduce margins or hide the legend.")
-    font = min(
-        style.font, (diameter - style.outline) * (0.51 if edit.shape == "hexagon" else 0.58)
-    )
+    ratio = LABEL_RATIO[edit.shape == "hexagon", markers >= THREE_DIGIT_MARKERS]
+    font = min(style.font, (diameter - style.outline) * ratio)
     return Grid(
         cols,
         rows,
