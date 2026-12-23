@@ -350,6 +350,9 @@ p {
 .finale p {
   max-width: 34em;
 }
+.terms p + p {
+  margin-top: 0.5em;
+}
 
 @keyframes roll {
   from {
@@ -450,6 +453,16 @@ p {
     margin: 2svh 0 4svh;
   }
 }
+/* Short upright phones give the closing pages more of the screen. */
+@media (max-height: 620px) and (max-aspect-ratio: 11/10) {
+  .finale .ask {
+    gap: 0.8em;
+    margin: 0.6em 0 2svh;
+  }
+  .finale .go {
+    min-height: 48px;
+  }
+}
 /* A phone on its side has room for the headline or the details, not both. */
 @media (max-height: 460px) {
   p,
@@ -457,9 +470,14 @@ p {
     font-size: 15px;
     line-height: 1.35;
   }
-  .opening h1,
-  .finale h2 {
+  .opening h1 {
     font-size: min(6vw, 13svh);
+  }
+  .finale h2 {
+    font-size: min(5.3vw, 13svh);
+  }
+  .terms p {
+    display: inline;
   }
   .opening .go,
   .finale .go {

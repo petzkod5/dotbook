@@ -227,7 +227,9 @@ export function Home(): JSX.Element {
             <section className="finale">
               <h2>{copy.book.title}</h2>
               <div className="ask">
-                <p>{copy.book.line}</p>
+                <div className="terms">
+                  <p>{copy.book.privacy}</p> <p>{copy.book.print}</p>
+                </div>
                 <StudioLink live={chapter === 3} />
               </div>
               <div className="shelf" />
