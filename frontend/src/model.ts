@@ -103,6 +103,7 @@ interface Failure {
   detail?: string | { msg?: string }[];
 }
 export const MAX_PAGES = 100;
+export const MAX_MARKERS = 128;
 export const MAX_BYTES = 25 * 1024 * 1024;
 export const MAX_BOOK = 500 * 1024 * 1024;
 

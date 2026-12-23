@@ -29,6 +29,14 @@ it("preserves CSV codes, commas, names and hex values across formats", () => {
   expect(() => parsePalette(JSON.stringify([rows[0], rows[0]]))).toThrow();
   expect(() => parsePalette("#000000, nope")).toThrow();
 });
+it("accepts 128 palette markers and rejects 129", () => {
+  const hexes = (count: number) =>
+    Array.from({ length: count }, (_, i) =>
+      (i * 7919).toString(16).padStart(6, "0"),
+    ).join(",");
+  expect(parsePalette(hexes(128))).toHaveLength(128);
+  expect(() => parsePalette(hexes(129))).toThrow("Use 1–128 markers.");
+});
 it("edits a real marker without changing another number", () => {
   const apply = vi.fn();
   const colors = parsePalette("FFFFFF,000000");

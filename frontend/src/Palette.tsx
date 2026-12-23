@@ -7,7 +7,14 @@ import {
 import Papa from "papaparse";
 import { type JSX, useRef, useState } from "react";
 
-import { download, type Marker, message, number, rgb } from "./model";
+import {
+  download,
+  type Marker,
+  MAX_MARKERS,
+  message,
+  number,
+  rgb,
+} from "./model";
 import { Modal } from "./ui";
 
 /** Reads a JSON array, a CSV with a `code` header or comma-separated hex colors. */
@@ -40,8 +47,8 @@ const cell = (value: unknown): string =>
     ? String(value).trim()
     : "";
 function validate(rows: unknown): Marker[] {
-  if (!Array.isArray(rows) || rows.length < 1 || rows.length > 48) {
-    throw new Error("Use 1–48 markers.");
+  if (!Array.isArray(rows) || rows.length < 1 || rows.length > MAX_MARKERS) {
+    throw new Error(`Use 1–${MAX_MARKERS} markers.`);
   }
   const codes = new Set<string>();
   return rows.map((row: unknown, i) => {
@@ -354,7 +361,7 @@ export function Palette({
         <button
           type="button"
           className="btn self-start"
-          disabled={rows.length >= 48}
+          disabled={rows.length >= MAX_MARKERS}
           onClick={() =>
             setRows([
               ...rows,
