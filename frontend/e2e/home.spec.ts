@@ -18,8 +18,10 @@ async function capture(page: Page, name: string) {
     await page.screenshot({ path: path.join(proofs, `${name}.png`) });
   }
 }
-const heading = (page: Page, lines: string[]) =>
-  page.getByRole("heading", { name: lines.join(" ") });
+const heading = (page: Page, name: string) =>
+  page.getByRole("heading", { name });
+/** The finished page counts all of its dots. */
+const total = (page: Page) => page.getByText("2,000", { exact: true });
 const scroll = (page: Page, screens: number) =>
   page.evaluate((n) => {
     window.scrollTo(0, n * window.innerHeight);
@@ -44,17 +46,18 @@ for (const { name, ...viewport } of sizes) {
     await expect(marker).toBeHidden();
 
     await scroll(page, 1.7);
-    await expect(heading(page, copy.dab.title)).toBeInViewport({ ratio: 1 });
+    await expect(page.getByText(copy.counter.line)).toBeInViewport({
+      ratio: 1,
+    });
+    await expect(total(page)).toBeHidden();
     await expect(marker).toBeVisible();
     await marker.click();
 
     await scroll(page, 2.7);
-    await expect(heading(page, copy.reveal.title)).toBeInViewport({ ratio: 1 });
+    await expect(total(page)).toBeInViewport({ ratio: 1 });
 
     await scroll(page, LENGTH);
-    await expect(
-      page.getByRole("heading", { name: copy.book.title }),
-    ).toBeInViewport({ ratio: 1 });
+    await expect(heading(page, copy.book.title)).toBeInViewport({ ratio: 1 });
     await expect(marker).toBeHidden();
     await capture(page, `home-${name}`);
     const spare = await page.evaluate(
@@ -103,9 +106,7 @@ test("show finished chapters without movement when asked", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("/");
   await scroll(page, LENGTH);
-  await expect(
-    page.getByRole("heading", { name: copy.book.title }),
-  ).toBeInViewport({ ratio: 1 });
+  await expect(heading(page, copy.book.title)).toBeInViewport({ ratio: 1 });
   const frame = () => page.locator("canvas").screenshot();
   await expect
     .poll(async () => (await frame()).equals(await frame()))
@@ -116,10 +117,10 @@ test("keep the chapter when a tablet rotates", async ({ page }) => {
   await page.setViewportSize({ width: 834, height: 1112 });
   await page.goto("/");
   await scroll(page, 2.75);
-  await expect(heading(page, copy.reveal.title)).toBeInViewport({ ratio: 1 });
+  await expect(total(page)).toBeInViewport({ ratio: 1 });
   await page.setViewportSize({ width: 1112, height: 834 });
   await expect
     .poll(() => page.evaluate(() => window.scrollY / window.innerHeight))
     .toBeCloseTo(2.75, 1);
-  await expect(heading(page, copy.reveal.title)).toBeInViewport({ ratio: 1 });
+  await expect(total(page)).toBeInViewport({ ratio: 1 });
 });

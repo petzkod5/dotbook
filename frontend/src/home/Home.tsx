@@ -1,11 +1,4 @@
-import {
-  Fragment,
-  type JSX,
-  type ReactNode,
-  useEffect,
-  useRef,
-  useState,
-} from "react";
+import { Fragment, type JSX, useEffect, useRef, useState } from "react";
 
 import { Mark } from "../Mark";
 import { number } from "../number";
@@ -28,35 +21,27 @@ function StudioLink({ live = true }: { live?: boolean }): JSX.Element {
   );
 }
 
-/** A headline whose lines roll up into view. `end` follows the last word. */
-function Title({
-  as: Tag,
-  lines,
-  end,
-}: {
-  as: "h1" | "h2";
-  lines: string[];
-  end?: ReactNode;
-}): JSX.Element {
+/** The headline. Each word rolls up from behind its own line, wherever the line breaks. */
+function Title({ text }: { text: string }): JSX.Element {
   return (
-    <Tag>
-      {lines.map((line, i) => (
-        <Fragment key={line}>
-          <span className="line">
-            <span>
-              {line}
-              {i === lines.length - 1 && end}
+    <h1>
+      {text.split(" ").map((word, i) => (
+        <Fragment key={word}>
+          <span className="word">
+            <span style={{ animationDelay: `${0.1 + i * 0.045}s` }}>
+              {word}
             </span>
           </span>{" "}
         </Fragment>
       ))}
-    </Tag>
+    </h1>
   );
 }
 
 export function Home(): JSX.Element {
   const [chapter, setChapter] = useState<Chapter>(0);
   const [marker, setMarker] = useState(0);
+  const [colored, setColored] = useState(0);
   const [ground, setGround] = useState<Ground>("coral");
   const screenRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -91,12 +76,13 @@ export function Home(): JSX.Element {
     const current = new Stage(
       ctx,
       window.matchMedia("(prefers-reduced-motion: reduce)").matches,
-      ({ moment, ground: next, night, sun }) => {
+      ({ moment, colored: count, ground: next, night, sun }) => {
         cut(opening, 0, night);
         cut(middle, night, sun);
         cut(finale, sun, Infinity);
         setChapter(moment.chapter);
         setMarker(moment.marker);
+        setColored(count);
         setGround(next);
       },
     );
@@ -114,7 +100,7 @@ export function Home(): JSX.Element {
       }
       // Offsets ignore the entrance animation, so dots pile up around the final positions.
       const words = Array.from(
-        opening.querySelectorAll<HTMLElement>(".line, p, .go"),
+        opening.querySelectorAll<HTMLElement>(".word, p, .go"),
         (node) => ({
           x: opening.offsetLeft + node.offsetLeft,
           y: opening.offsetTop + node.offsetTop,
@@ -157,12 +143,10 @@ export function Home(): JSX.Element {
       ?.setAttribute("content", GROUNDS[ground]);
   }, [ground]);
 
-  const say = (index: Chapter) => {
-    if (index === chapter) {
-      return "words on";
-    }
-    return index < chapter ? "words past" : "words";
-  };
+  let talk = "talk";
+  if (chapter > 0) {
+    talk = chapter === 1 ? "talk on" : "talk on done";
+  }
   return (
     <div
       className={`home ${ground}`}
@@ -196,34 +180,22 @@ export function Home(): JSX.Element {
           </header>
           <main>
             <section className="opening">
-              <Title as="h1" lines={copy.opening.title} />
-              <p>{copy.opening.body}</p>
+              <Title text={copy.opening.title} />
+              <p>{copy.opening.line}</p>
               <StudioLink live={chapter === 0} />
             </section>
             <section className="middle">
-              <div className="talk">
-                <div className={say(1)}>
-                  <Title
-                    as="h2"
-                    lines={copy.dab.title}
-                    end={
-                      <>
-                        {" "}
-                        <span
-                          className={`chip ${DARK.has(marker) ? "dark" : ""}`}
-                          style={{ background: MARKERS[marker] }}
-                        >
-                          <span key={marker}>{number(marker)}</span>
-                        </span>
-                      </>
-                    }
-                  />
-                  <p>{copy.dab.body}</p>
-                </div>
-                <div className={chapter === 3 ? "words on" : say(2)}>
-                  <Title as="h2" lines={copy.reveal.title} />
-                  <p>{copy.reveal.body}</p>
-                </div>
+              <div className={talk}>
+                <p className="count">
+                  <span
+                    className={`chip ${DARK.has(marker) ? "dark" : ""}`}
+                    style={{ background: MARKERS[marker] }}
+                  >
+                    <span key={marker}>{number(marker)}</span>
+                  </span>
+                  <b>{colored.toLocaleString("en-US")}</b> {copy.counter.unit}
+                </p>
+                <p className="how">{copy.counter.line}</p>
               </div>
               <div className="slot" />
               <div
@@ -252,7 +224,7 @@ export function Home(): JSX.Element {
             <section className="finale">
               <h2>{copy.book.title}</h2>
               <div className="ask">
-                <p>{copy.book.body}</p>
+                <p>{copy.book.line}</p>
                 <StudioLink live={chapter === 3} />
               </div>
               <div className="shelf" />

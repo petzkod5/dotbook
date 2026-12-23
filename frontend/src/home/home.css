@@ -157,16 +157,17 @@ header .go {
 
 h1,
 h2 {
-  font-weight: 880;
-  letter-spacing: -0.06em;
-  line-height: 0.92;
+  font-weight: 780;
+  letter-spacing: -0.045em;
+  line-height: 1;
+  text-wrap: balance;
 }
 p {
   font-size: clamp(17px, 2.3vw, 22px);
   font-weight: 540;
   line-height: 1.42;
   letter-spacing: -0.015em;
-  text-wrap: pretty;
+  text-wrap: balance;
 }
 .opening,
 .middle,
@@ -177,24 +178,25 @@ p {
 }
 .opening {
   top: calc(var(--bar) + 1.5svh);
-  width: fit-content;
 }
 .opening h1 {
-  font-size: min(15.6vw, 15svh);
+  max-width: 11.5em;
+  font-size: min(11.4vw, 8.6svh);
 }
 .opening p {
   max-width: 33em;
   margin: 0.9em 0 1.2em;
 }
-.line {
-  display: block;
-  width: fit-content;
+.word {
+  display: inline-block;
   /* Room for descenders inside the mask. */
-  padding: 0.04em 0.06em 0.14em 0;
-  margin-bottom: -0.14em;
+  padding-bottom: 0.16em;
+  margin-bottom: -0.16em;
+  vertical-align: top;
   overflow: clip;
+  overflow-clip-margin: 0.05em;
 }
-.line > span {
+.word > span {
   display: block;
 }
 
@@ -205,65 +207,57 @@ p {
   display: grid;
   grid-template: auto minmax(0, 1fr) auto / minmax(0, 1fr);
 }
-.middle h2 {
-  font-size: min(12vw, 9svh);
-}
 .talk {
-  display: grid;
-  padding-top: 0.5svh;
+  padding-top: 1svh;
 }
-.words {
-  grid-area: 1/1;
+.count {
+  display: flex;
+  align-items: center;
+  gap: 0.3em;
+  font-size: clamp(20px, 5.4vw, 36px);
+  font-weight: 640;
+  line-height: 1;
 }
-.words .line {
-  display: inline-block;
-  padding-right: 0;
-  vertical-align: top;
+.count b {
+  font-size: 2em;
+  font-weight: 780;
+  letter-spacing: -0.045em;
+  font-variant-numeric: tabular-nums;
 }
-.words p {
-  margin-top: 0.5em;
+.how {
   max-width: 30em;
+  margin-top: 0.7em;
 }
-.words .line > span,
-.words p {
+.talk > p {
   transition:
     transform 0.6s var(--roll),
     opacity 0.35s;
 }
-.words .line + .line > span {
-  transition-delay: 0.07s;
+.talk.on .how {
+  transition-delay: 0.12s;
 }
-.words.on p {
-  transition-delay: 0.18s;
-}
-/* Past the mask by enough to hide the marker number, which is taller than its line. */
-.words:not(.on) .line > span {
-  transform: translateY(150%);
-}
-.words.past .line > span {
-  transform: translateY(-150%);
-}
-.words:not(.on) p {
+.talk:not(.on) > p {
   opacity: 0;
-  transform: translateY(18px);
-  transition-duration: 0.12s;
+  transform: translateY(24px);
 }
-.words.past p {
-  transform: translateY(-18px);
+/* The finished picture stands without an explanation. */
+.talk.done .how {
+  opacity: 0;
 }
 .chip {
-  display: inline-grid;
+  display: grid;
   place-items: center;
-  vertical-align: 0.06em;
-  width: 1.62em;
-  height: 1.62em;
-  margin: -0.2em 0;
+  width: 2em;
+  height: 2em;
   border-radius: 50%;
   overflow: clip;
-  font-size: 0.56em;
-  letter-spacing: -0.04em;
+  font-weight: 750;
+  letter-spacing: -0.03em;
   color: var(--ink);
-  transition: background 0.15s;
+  transition:
+    background 0.15s,
+    scale 0.4s var(--roll),
+    margin 0.4s var(--roll);
 }
 .chip > span {
   animation: roll 0.3s var(--roll);
@@ -272,6 +266,14 @@ p {
   /* Marker 01 is nearly the color of the paint behind it. */
   outline: 0.05em solid #fff3;
   outline-offset: -0.05em;
+}
+.done .chip {
+  scale: 0;
+  margin-left: -2.3em;
+}
+/* Without its sentence the count sits midway between the header and the picture. */
+.talk.done .count {
+  transform: translateY(0.9em);
 }
 .slot {
   margin: 2svh 0;
@@ -328,7 +330,7 @@ p {
   grid-template: auto auto minmax(0, 1fr) / minmax(0, 1fr);
 }
 .finale h2 {
-  font-size: min(10.4vw, 11svh);
+  font-size: min(7.6vw, 7.4svh);
 }
 .finale .ask {
   display: grid;
@@ -345,11 +347,8 @@ p {
     transform: translateY(112%);
   }
 }
-.opening .line > span {
-  animation: roll 0.8s 0.1s var(--roll) backwards;
-}
-.opening .line + .line > span {
-  animation-delay: 0.2s;
+.word > span {
+  animation: roll 0.8s var(--roll) backwards;
 }
 .opening :is(p, .go) {
   animation: arrive 0.6s 0.75s var(--roll) backwards;
@@ -370,7 +369,7 @@ p {
     top: calc(var(--bar) + 4svh);
   }
   .opening h1 {
-    font-size: min(10vw, 20svh);
+    font-size: min(6.3vw, 13svh);
   }
   .opening p {
     max-width: 27em;
@@ -384,15 +383,29 @@ p {
     align-content: center;
     padding: 0 0 var(--bar);
   }
-  .middle h2 {
-    font-size: min(8.4vw, 18svh);
-  }
-  .words .line {
+  .count {
     display: block;
+    font-size: min(2.6vw, 5.4svh);
   }
-  .words p {
-    max-width: 24em;
-    margin-top: 1em;
+  .count b {
+    display: block;
+    font-size: min(8.4vw, 17svh);
+    line-height: 1.02;
+    margin: 0.1em 0 0.02em -0.04em;
+  }
+  .chip {
+    width: 2.4em;
+    height: 2.4em;
+  }
+  .done .chip {
+    margin-left: 0;
+  }
+  .talk.done .count {
+    transform: none;
+  }
+  .how {
+    max-width: 22em;
+    margin-top: 1.4em;
   }
   .slot {
     margin: 0 0 3.5svh;
@@ -421,7 +434,7 @@ p {
     bottom: 4svh;
   }
   .finale h2 {
-    font-size: min(11.8vw, 20svh);
+    font-size: min(5.4vw, 11svh);
   }
   .finale .ask {
     grid-template-columns: minmax(0, 1fr) auto;
@@ -437,7 +450,7 @@ p {
   }
   .opening h1,
   .finale h2 {
-    font-size: min(10vw, 17svh);
+    font-size: min(6vw, 13svh);
   }
   .opening .go,
   .finale .go {

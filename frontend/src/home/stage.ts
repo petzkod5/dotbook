@@ -38,6 +38,8 @@ export interface Layout extends Size {
 }
 export interface Report {
   moment: Moment;
+  /** Dots of the fox page that have ink, by scrolling or by hand. */
+  colored: number;
   /** The color behind the header. */
   ground: Ground;
   /** Where each paint edge crosses the screen. Words below it belong to the new color. */
@@ -189,6 +191,7 @@ export class Stage {
   private time = 0;
   private dirty = true;
   private filled = false;
+  private colored = 0;
   private touched = false;
   private readonly pointer = { x: 0, y: 0, on: false, force: 0 };
   private nextHop = 3.2;
@@ -479,6 +482,7 @@ export class Stage {
     dt: number,
   ): boolean {
     let moving = false;
+    let colored = 0;
     const gravity = this.gravity();
     for (const dot of this.fox) {
       const here = dot.pile || drop > dot.arrive;
@@ -507,6 +511,7 @@ export class Stage {
         }
       }
       const inked = dot.dabbed || fill > dot.color;
+      colored += Number(inked && here);
       if (dot.inkWait > 0) {
         dot.inkWait -= dt;
         moving = true;
@@ -517,6 +522,7 @@ export class Stage {
           : Math.max(0, Math.min(1, dot.ink + (inked ? 4.5 : -6) * dt));
       }
     }
+    this.colored = colored;
     return moving;
   }
 
@@ -611,7 +617,7 @@ export class Stage {
     } else if (night < middle) {
       ground = "night";
     }
-    this.report({ moment: now, ground, night, sun });
+    this.report({ moment: now, colored: this.colored, ground, night, sun });
   }
 
   /** Raises a color from the bottom with a dotted edge. Returns the height of that edge. */
