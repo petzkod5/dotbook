@@ -180,13 +180,15 @@ p {
   top: calc(var(--bar) + 1.5svh);
 }
 .opening h1 {
-  max-width: 11.5em;
-  font-size: min(11.4vw, 8.6svh);
+  font-size: min(23vw, 14.5svh);
+  line-height: 0.92;
 }
 .opening p {
-  max-width: 33em;
-  margin: 0.8em 0 1.1em;
-  font-size: clamp(17px, 3vw, 26px);
+  margin: 0.7em 0 1em;
+  font-size: clamp(18px, 5.3vw, 42px);
+  font-weight: 640;
+  line-height: 1.15;
+  letter-spacing: -0.035em;
 }
 .word {
   display: inline-block;
@@ -225,37 +227,14 @@ p {
   letter-spacing: -0.045em;
   font-variant-numeric: tabular-nums;
 }
-/* Both sentences share one place, so swapping them moves nothing else. */
-.notes {
-  display: grid;
-  margin-top: 0.7em;
-}
-.notes p {
-  grid-area: 1/1;
-  max-width: 30em;
-}
 .talk p {
   transition:
     transform 0.6s var(--roll),
     opacity 0.35s;
 }
-.talk.on .notes p {
-  transition-delay: 0.12s;
-}
-.talk:not(.on) p,
-.talk:not(.done) .notes p:last-child {
+.talk:not(.on) p {
   opacity: 0;
   transform: translateY(24px);
-}
-/* The first sentence is gone before the second arrives. */
-.talk.done .notes p:first-child {
-  opacity: 0;
-  transform: translateY(-12px);
-}
-.talk.done .notes p:first-child,
-.talk:not(.done) .notes p:last-child {
-  transition-delay: 0s;
-  transition-duration: 0.12s;
 }
 .chip {
   display: grid;
@@ -339,7 +318,7 @@ p {
   grid-template: auto auto minmax(0, 1fr) / minmax(0, 1fr);
 }
 .finale h2 {
-  font-size: min(7.6vw, 7.4svh);
+  font-size: min(8.8vw, 7.4svh);
 }
 .finale .ask {
   display: grid;
@@ -349,9 +328,6 @@ p {
 }
 .finale p {
   max-width: 34em;
-}
-.terms p + p {
-  margin-top: 0.5em;
 }
 
 @keyframes roll {
@@ -381,10 +357,10 @@ p {
     top: calc(var(--bar) + 4svh);
   }
   .opening h1 {
-    font-size: min(6.3vw, 13svh);
+    font-size: min(11vw, 25svh);
   }
   .opening p {
-    max-width: 27em;
+    font-size: clamp(20px, 2.7vw, 48px);
   }
   .middle {
     grid-template: minmax(0, 1fr) / minmax(0, 1fr) minmax(0, 1.05fr) auto;
@@ -411,12 +387,6 @@ p {
   }
   .done .chip {
     margin-left: 0;
-  }
-  .notes {
-    margin-top: 1.4em;
-  }
-  .notes p {
-    max-width: 22em;
   }
   .slot {
     margin: 0 0 3.5svh;
@@ -445,7 +415,7 @@ p {
     bottom: 4svh;
   }
   .finale h2 {
-    font-size: min(5.4vw, 11svh);
+    font-size: min(8.2vw, 15svh);
   }
   .finale .ask {
     grid-template-columns: minmax(0, 1fr) auto;
@@ -463,21 +433,11 @@ p {
     min-height: 48px;
   }
 }
-/* A phone on its side has room for the headline or the details, not both. */
+/* Phones on their side. */
 @media (max-height: 460px) {
-  p,
-  .opening p {
+  p {
     font-size: 15px;
     line-height: 1.35;
-  }
-  .opening h1 {
-    font-size: min(6vw, 13svh);
-  }
-  .finale h2 {
-    font-size: min(5.3vw, 13svh);
-  }
-  .terms p {
-    display: inline;
   }
   .opening .go,
   .finale .go {

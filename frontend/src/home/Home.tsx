@@ -181,7 +181,7 @@ export function Home(): JSX.Element {
           <main>
             <section className="opening">
               <Title text={copy.opening.title} />
-              <p>{copy.opening.line}</p>
+              <p>{copy.opening.motto}</p>
               <StudioLink live={chapter === 0} />
             </section>
             <section className="middle">
@@ -193,12 +193,8 @@ export function Home(): JSX.Element {
                   >
                     <span key={marker}>{number(marker)}</span>
                   </span>
-                  <b>{colored.toLocaleString("en-US")}</b> {copy.counter.unit}
+                  <b>{colored.toLocaleString("en-US")}</b> {copy.colored}
                 </p>
-                <div className="notes">
-                  <p>{copy.counter.line}</p>
-                  <p>{copy.counter.finished}</p>
-                </div>
               </div>
               <div className="slot" />
               <div
@@ -227,9 +223,7 @@ export function Home(): JSX.Element {
             <section className="finale">
               <h2>{copy.book.title}</h2>
               <div className="ask">
-                <div className="terms">
-                  <p>{copy.book.privacy}</p> <p>{copy.book.print}</p>
-                </div>
+                <p>{copy.book.line}</p>
                 <StudioLink live={chapter === 3} />
               </div>
               <div className="shelf" />
