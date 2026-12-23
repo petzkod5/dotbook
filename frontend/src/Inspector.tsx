@@ -46,6 +46,8 @@ interface Props {
   result: Preview | undefined;
   change: (patch: Partial<Book>, continuous?: boolean) => void;
   palette: () => void;
+  uploadCover: (key: "front_photo" | "back_photo", file: File) => void;
+  coverThumbs: Record<string, string>;
 }
 export function Inspector({
   page,
@@ -53,6 +55,8 @@ export function Inspector({
   result,
   change,
   palette,
+  uploadCover,
+  coverThumbs,
 }: Props): JSX.Element {
   const [tab, setTab] = useState("Mosaic");
   const edit = page?.edit ?? book.defaults;
@@ -375,6 +379,8 @@ export function Inspector({
             p={book.print}
             update={print}
             font={g?.font}
+            uploadCover={uploadCover}
+            coverThumbs={coverThumbs}
           />
         )}
         {tab !== "Print" && page && (
@@ -410,11 +416,15 @@ function PrintSettings({
   p,
   update,
   font,
+  uploadCover,
+  coverThumbs,
 }: {
   pages: Page[];
   p: Print;
   update: (patch: Partial<Print>, continuous?: boolean) => void;
   font: number | undefined;
+  uploadCover: (key: "front_photo" | "back_photo", file: File) => void;
+  coverThumbs: Record<string, string>;
 }): JSX.Element {
   return (
     <>
@@ -571,10 +581,44 @@ function PrintSettings({
               ...Object.fromEntries(
                 pages.map((page) => [page.photo, `Photo · ${page.name}`]),
               ),
+              ...(p[key] && !pages.some((page) => page.photo === p[key])
+                ? { [p[key]]: "Uploaded image" }
+                : {}),
             }}
             onChange={(v) => update({ [key]: v || null })}
           />
         ))}
+        {(["front_photo", "back_photo"] as const).map((key, i) => {
+          const id = p[key];
+          const uploaded =
+            id !== null && !pages.some((page) => page.photo === id);
+          const thumb = uploaded ? coverThumbs[id] : undefined;
+          return (
+            <div className="stack" key={key}>
+              <label className="stack">
+                {i ? "Upload back cover image" : "Upload front cover image"}
+                <input
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp,image/heic,image/heif,.heic,.heif"
+                  onChange={(e) => {
+                    const file = e.target.files?.[0];
+                    if (file) {
+                      uploadCover(key, file);
+                    }
+                    e.target.value = "";
+                  }}
+                />
+              </label>
+              {thumb && (
+                <img
+                  src={thumb}
+                  alt={i ? "Uploaded back cover" : "Uploaded front cover"}
+                  className="cover-thumb"
+                />
+              )}
+            </div>
+          );
+        })}
         <label className="stack">
           Back cover message
           <textarea

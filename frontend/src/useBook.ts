@@ -121,7 +121,14 @@ export function useBook(initial: Project, adjusted: boolean): BookSession {
     };
   }, [dirty, saving]);
 
-  const photoIdsKey = Array.from(new Set(book.pages.map((p) => p.photo)))
+  const photoIdsKey = Array.from(
+    new Set([
+      ...book.pages.map((p) => p.photo),
+      ...[book.print.front_photo, book.print.back_photo].filter(
+        (id) => id !== null,
+      ),
+    ]),
+  )
     .sort()
     .join(",");
 

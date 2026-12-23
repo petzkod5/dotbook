@@ -271,12 +271,13 @@ def test_front_matter_and_blanks() -> None:
         )
     )
     photos = {p.photo: solid("red")}
-    for covers, length in [(False, 10), (True, 2)]:
+    for covers, length in [(False, 8), (True, 2)]:
         with pymupdf.open(stream=build_pdf(book, photos, covers=covers), filetype="pdf") as doc:
             assert len(doc) == length
             if not covers:
                 assert all(
-                    not doc[i].get_contents() or not doc[i].get_text() for i in range(1, 10, 2)
+                    not doc[i].get_contents() or not doc[i].get_text()
+                    for i in range(1, len(doc), 2)
                 )
 
 

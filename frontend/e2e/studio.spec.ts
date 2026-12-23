@@ -345,3 +345,45 @@ test("resize a 50.3 MP photo for upload and reopen the untouched original", asyn
   await expect(page.getByRole("img", { name: "Colored mosaic" })).toBeVisible();
   await expect(page.getByRole("alert")).toHaveCount(0);
 });
+
+test("upload a separate cover image, export it and keep it across a project round trip", async ({
+  page,
+}) => {
+  await start(page);
+  await button(page, "New book").click();
+  await expect(page.getByText("Add your first photo")).toBeVisible();
+  await page.getByLabel("Add photo files").setInputFiles(example);
+  await expect(button(page, "Alpine Glow Page 01")).toBeVisible();
+  await button(page, "Print").click();
+  const cover = path.resolve("../dotbook/examples/The Red Fox.png");
+  await page.getByLabel("Upload front cover image").setInputFiles(cover);
+  const front = page.getByRole("combobox", {
+    name: "Front cover",
+    exact: true,
+  });
+  await expect(front.locator("option:checked")).toHaveText("Uploaded image");
+  await expect(
+    page.getByRole("img", { name: "Uploaded front cover" }),
+  ).toBeVisible();
+  await expect(button(page, "Alpine Glow Page 01")).toBeVisible();
+  await button(page, "Export PDF").click();
+  const combined = page.waitForEvent("download");
+  await button(page, "Download combined PDF").click();
+  const pdf = await readFile(await (await combined).path());
+  expect(pdf.toString("ascii", 0, 5)).toBe("%PDF-");
+
+  await button(page, "Untitled book").click();
+  const saved = page.waitForEvent("download");
+  await page.getByRole("menuitem", { name: "Save project file" }).click();
+  const archive = await (await saved).path();
+  expect((await readFile(archive)).includes(await readFile(cover))).toBe(true);
+  await button(page, "New book").click();
+  await expect(page.getByText("Add your first photo")).toBeVisible();
+  await page.getByLabel("Import book file").setInputFiles(archive);
+  await expect(button(page, "Alpine Glow Page 01")).toBeVisible();
+  await button(page, "Print").click();
+  await expect(front.locator("option:checked")).toHaveText("Uploaded image");
+  await page.reload();
+  await button(page, "Print").click();
+  await expect(front.locator("option:checked")).toHaveText("Uploaded image");
+});
