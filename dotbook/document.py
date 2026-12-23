@@ -14,9 +14,9 @@ from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfbase.ttfonts import TTFont
 from reportlab.pdfgen.canvas import Canvas
 
-from .imaging import Cells, convert, palette
-from .layout import MIN_FONT, Sheet, sheet
-from .models import Book, Page, Shape
+from .imaging import Cells, convert, key_label, palette
+from .layout import MIN_FONT, Sheet, key_width, legend_layout, sheet
+from .models import Book, Marker, Page, Shape
 
 # ReportLab creates this setting dynamically. Binary downloads need no ASCII85 wrapper.
 rl_config.useA85 = 0  # ty: ignore[missing-attribute]
@@ -27,6 +27,8 @@ for name, filename in [("StudioSans", "DejaVuSans.ttf"), ("Bold", "DejaVuSans-Bo
 INK = "#172932"
 # Points of artwork a cover needs below its title.
 MIN_COVER_ART = 50
+# Smallest legend label size when codes and names need the room.
+MIN_KEY_FONT = 5
 Photos = dict[str, bytes]
 
 
@@ -143,7 +145,7 @@ class Compositor:
         if page.id not in self.rendered:
             mosaic = convert(page, self.book, self.markers, self.photos[page.photo])
             # Keep only the cells for keys and covers, never the processed photo.
-            self.rendered[page.id] = Cells(mosaic.grid, mosaic.indices)
+            self.rendered[page.id] = Cells(mosaic.grid, mosaic.indices, numbers=mosaic.numbers)
         return self.rendered[page.id]
 
     def draw_cells(self, page: Page, mosaic: Cells, *, filled: bool) -> None:
@@ -151,10 +153,15 @@ class Compositor:
         g = mosaic.grid
         radius = g.diameter / 2
         pad = radius + 2
-        forms = []
+        forms: list[str | None] = []
         for i, marker in enumerate(self.markers):
+            local = mosaic.numbers[i]
+            if local is None:
+                forms.append(None)
+                continue
             # The marker table and ink settings are constant within this PDF.
-            name = f"cell-{int(filled)}-{page.edit.shape}-{g.diameter}-{g.font}-{i}"
+            # Local numbers differ between pages, so the form name carries the label.
+            name = f"cell-{int(filled)}-{page.edit.shape}-{g.diameter}-{g.font}-{i}-{local}"
             forms.append(name)
             if c.hasForm(name):
                 continue
@@ -166,16 +173,26 @@ class Compositor:
             cell(c, page.edit.shape, 0, 0, radius, fill=filled)
             if not filled:
                 c.setFont("StudioSans", g.font)
-                c.drawCentredString(0, g.font * 0.36, f"{i + 1:02}")
+                c.drawCentredString(0, g.font * 0.36, f"{local:02}")
             c.endForm()
 
         for row, indices in enumerate(mosaic.indices):
             for col, index in enumerate(indices):
+                form = forms[index]
+                if form is None:
+                    continue
                 x, y = g.center(col, row)
                 # Isolate each translation to prevent rounding drift across the row.
                 c.addLiteral(f"q 1 0 0 1 {x:.6f} {y:.6f} cm")
-                c.doForm(forms[index])
+                c.doForm(form)
                 c.addLiteral("Q")
+
+    def key_entries(self, mosaic: Cells) -> list[tuple[Marker, str]]:
+        entries = []
+        for i, local in enumerate(mosaic.numbers):
+            if local is not None:
+                entries.append((self.markers[i], key_label(local, self.markers[i])))
+        return entries
 
     def artwork(self, page: Page, x: float, y: float, w: float, h: float) -> None:
         mosaic = self.render(page)
@@ -257,12 +274,20 @@ class Compositor:
         self.c.restoreState()
         if page.legend:
             self.c.setLineWidth(0.4)
-            for i, m in enumerate(self.markers):
-                x = area.left + 1 + (i % g.legend_cols) * area.w / g.legend_cols
+            entries = self.key_entries(mosaic)
+            slot = area.w / g.legend_cols
+            _, size = legend_layout([label for _, label in entries], area.w)
+            # One long name can still overflow its column at the smallest size.
+            widest = max((key_width(label, size) for _, label in entries), default=0)
+            while size > MIN_KEY_FONT and 13 + widest > slot - 2:
+                size -= 0.5
+                widest = max((key_width(label, size) for _, label in entries), default=0)
+            for i, (m, label) in enumerate(entries):
+                x = area.left + 1 + (i % g.legend_cols) * slot
                 y = area.top + 26 + g.height + 17 + 17 * (i // g.legend_cols)
                 self.c.setFillColor(HexColor(m.hex))
                 self.c.circle(x + 5, y, 5, stroke=1, fill=1)
-                text(self.c, x + 13, y + 3, f"{i + 1:02}", 8)
+                text(self.c, x + 13, y + 3, label, size)
         self.finish()
 
     def answers(self) -> None:

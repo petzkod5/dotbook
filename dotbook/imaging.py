@@ -1,6 +1,6 @@
 """Local decoding, non-destructive edits and deterministic marker assignment."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from functools import lru_cache
 from io import BytesIO
 
@@ -12,7 +12,7 @@ from skimage import data
 from skimage.color import deltaE_ciede2000, rgb2lab
 from skimage.feature import Cascade
 
-from .layout import Grid, grid
+from .layout import Grid, grid, legend_layout, sheet
 from .models import Book, Edit, Marker, Page, Subject
 
 pillow_heif.register_heif_opener()
@@ -248,6 +248,8 @@ def match(pixels: np.ndarray, markers: list[Marker]) -> np.ndarray:
 class Cells:
     grid: Grid
     indices: np.ndarray
+    # Local number per global marker index. None means the page prints no dot for it.
+    numbers: list[int | None] = field(default_factory=list, kw_only=True)
 
 
 @dataclass
@@ -255,8 +257,42 @@ class Mosaic(Cells):
     processed: Image.Image
 
 
-def convert(page: Page, book: Book, markers: list[Marker], photo: bytes) -> Mosaic:
-    g = grid(page, book.print, len(markers))
+# Paper is white. A marker is paper when every channel is at least 248 and the
+# channels span at most 4, so JPEG-shifted whites count and pale tints do not.
+PAPER_MIN = 248
+PAPER_SPAN = 4
+
+
+def paper(marker: Marker) -> bool:
+    return min(marker.rgb) >= PAPER_MIN and max(marker.rgb) - min(marker.rgb) <= PAPER_SPAN
+
+
+def key_label(local: int, marker: Marker) -> str:
+    parts = [f"{local:02}", marker.code, marker.name]
+    return "  ".join(part for part in parts if part)
+
+
+def page_key(markers: list[Marker], used: set[int]) -> list[int | None]:
+    """Local number for each global marker index, or None when the page skips it."""
+    numbers: list[int | None] = [None] * len(markers)
+    local = 0
+    for i, marker in enumerate(markers):
+        if i in used and not paper(marker):
+            local += 1
+            numbers[i] = local
+    return numbers
+
+
+def _convert(
+    page: Page,
+    book: Book,
+    markers: list[Marker],
+    photo: bytes,
+    *,
+    keys: int | None,
+    legend_cols: int | None,
+) -> Mosaic:
+    g = grid(page, book.print, len(markers) if keys is None else keys, legend_cols)
     image = adjust(photo, page.edit, g.width / g.height)
     # Area filtering precedes sampling. Offset rows sample their actual centers.
     small = image.resize(
@@ -275,3 +311,30 @@ def convert(page: Page, book: Book, markers: list[Marker], photo: bytes) -> Mosa
             np.uint8
         )
     return Mosaic(g, match(pixels, markers), image)
+
+
+def convert(page: Page, book: Book, markers: list[Marker], photo: bytes) -> Mosaic:
+    """Convert a page on the grid its own key needs, numbering used markers from 1.
+
+    The key only grows as extra rows appear, so the loop ends.
+    """
+    used: set[int] = set()
+    layout: tuple[int, int] | None = None
+    while True:
+        mosaic = _convert(
+            page,
+            book,
+            markers,
+            photo,
+            keys=None if layout is None else layout[0],
+            legend_cols=None if layout is None else layout[1],
+        )
+        present = {int(i) for i in np.unique(mosaic.indices)}
+        grown = used | {i for i in present if not paper(markers[i])}
+        numbers = page_key(markers, grown)
+        labels = [key_label(n, markers[i]) for i, n in enumerate(numbers) if n is not None]
+        wanted = (len(labels), legend_layout(labels, sheet(book.print).w)[0])
+        if grown == used and layout == wanted:
+            mosaic.numbers = numbers
+            return mosaic
+        used, layout = grown, wanted
