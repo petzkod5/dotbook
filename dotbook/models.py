@@ -6,6 +6,7 @@ from uuid import uuid4
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 MAX_PAGES = 100
+MAX_MARKERS = 128
 MAX_BOOK = 500 * 1024**2
 # A subject spans at least 5% of each dimension. The margin absorbs float rounding.
 MIN_SUBJECT_SPAN = 0.04999
@@ -114,8 +115,8 @@ class Book(Model):
     version: Literal[1] = 1
     title: Title = "Untitled book"
     pages: list[Page] = Field(default_factory=list, max_length=MAX_PAGES)
-    colors: int = Field(default=16, ge=2, le=48)
-    markers: list[Marker] = Field(default_factory=list, max_length=48)
+    colors: int = Field(default=16, ge=2, le=MAX_MARKERS)
+    markers: list[Marker] = Field(default_factory=list, max_length=MAX_MARKERS)
     defaults: Edit = Field(default_factory=Edit)
     print: Print = Field(default_factory=Print)
 

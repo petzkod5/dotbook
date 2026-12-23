@@ -12,6 +12,7 @@ import { type JSX, useState } from "react";
 import {
   type Book,
   type Edit,
+  MAX_MARKERS,
   number,
   type Page,
   type Preview,
@@ -229,7 +230,7 @@ export function Inspector({
                 <Slider
                   label="Colors"
                   min={2}
-                  max={48}
+                  max={MAX_MARKERS}
                   value={book.colors}
                   onChange={(v) => change({ colors: v }, true)}
                 />

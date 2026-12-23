@@ -52,6 +52,29 @@ def test_marker_palette_and_solid_color() -> None:
         Book(markers=[markers[0], markers[0]])
 
 
+def swatches(count: int) -> list[Marker]:
+    return [Marker(code=f"M{i + 1}", hex=f"#{i * 7919 % 0x1000000:06x}") for i in range(count)]
+
+
+def test_book_accepts_128_markers_and_rejects_129() -> None:
+    assert len(Book(markers=swatches(128)).markers) == 128
+    assert Book(colors=128).colors == 128
+    with pytest.raises(ValidationError, match="at most 128"):
+        Book(markers=swatches(129))
+    with pytest.raises(ValidationError, match="less than or equal to 128"):
+        Book(colors=129)
+
+
+def test_128_marker_puzzle_prints_three_digit_numbers() -> None:
+    book, page = project(markers=swatches(128), print=Print(reference=True))
+    with pymupdf.open(
+        stream=build_pdf(book, {page.photo: solid("teal")}), filetype="pdf"
+    ) as doc:
+        words = {w[4] for pg in doc for w in pg.get_text("words")}
+    assert {"99", "100", "128"} <= words
+    assert "129" not in words
+
+
 def test_shared_palette() -> None:
     book, page = project(colors=2)
     page2 = Page(photo=new_id(), name="Blue")
