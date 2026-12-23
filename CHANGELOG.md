@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.2.0](https://github.com/petzkod5/dotbook/compare/v1.1.0...v1.2.0) (2026-12-23)
+
+
+### Features
+
+* number each page's key from 1 and leave white cells blank ([#26](https://github.com/petzkod5/dotbook/issues/26)) ([a044070](https://github.com/petzkod5/dotbook/commit/a044070de114a2e1b9c55cf6df523e106a34dc7e))
+
+
+### Bug Fixes
+
+* allow more dots across when labels have one or two digits ([#29](https://github.com/petzkod5/dotbook/issues/29)) ([1dd5f58](https://github.com/petzkod5/dotbook/commit/1dd5f58bb7fd4e5e91868516c12f4f59285a753e))
+
 ## [1.1.0](https://github.com/petzkod5/dotbook/compare/v1.0.0...v1.1.0) (2026-12-23)
 
 
