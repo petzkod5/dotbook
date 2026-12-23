@@ -252,7 +252,11 @@ def test_rendered_safe_area(paper: Paper, side: Side) -> None:
             assert page.rect.width == pytest.approx(area.width + 18, abs=0.01)
             safe = pymupdf.Rect(area.left + 9, area.top + 9, area.right + 9, area.bottom + 9)
             drawings = page.get_drawings()
-            assert len(drawings) == grid(p, style, 48).rows * 24 + 48
+            mosaic = convert(p, book, book.markers, solid("black"))
+            key = sum(n is not None for n in mosaic.numbers)
+            printed = sum(mosaic.numbers[i] is not None for i in mosaic.indices.flat)
+            assert key == 1
+            assert len(drawings) == printed + key
             for d in drawings:
                 half = d["width"] / 2
                 assert safe.contains(d["rect"] + (-half, -half, half, half))

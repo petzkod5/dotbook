@@ -11,7 +11,7 @@ from reportlab.lib.units import mm
 from dotbook.api import create_app
 from dotbook.document import build_pdf
 from dotbook.imaging import convert, encode
-from dotbook.layout import grid, sheet
+from dotbook.layout import sheet
 from dotbook.models import Book, Edit, Marker, Page, Print, Shape, Sides, new_id
 from dotbook.proof import COLORS, MOTIF, build_proof
 
@@ -39,12 +39,13 @@ def test_vector_forms_preserve_cells_and_share_conversions_with_covers_and_key()
         colors = iter(d["fill"] for d in key.get_drawings())
         for i, page in enumerate(pages):
             puzzle = pdf[2 + i]
-            g = grid(page, book.print, 2)
+            g = convert(page, book, book.markers, photos[photo]).grid
             assert not puzzle.get_images()
-            assert len(puzzle.get_xobjects()) == 2
+            # White is paper, so only the black marker gets a dot form.
+            assert len(puzzle.get_xobjects()) == 1
             dots = puzzle.get_drawings()
             words = puzzle.get_text("words")[3:]
-            assert len(dots) == len(words) == g.rows * g.cols
+            assert 0 < len(dots) == len(words) < g.rows * g.cols
             for dot, word in zip(dots, words, strict=True):
                 assert dot["width"] == pytest.approx(book.print.outline)
                 assert dot["rect"].contains(

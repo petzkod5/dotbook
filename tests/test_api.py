@@ -130,11 +130,12 @@ def test_stateless_roundtrip_and_zero_user_data_on_disk(tmp_path: Path) -> None:
     with pymupdf.open(stream=raw.content, filetype="pdf") as doc:
         # Page 0 is dedication, page 1 is puzzle 01.
         words = doc[1].get_text().split()
-        expected = [f"{i + 1:02}" for row in preview["indices"] for i in row]
+        numbers = preview["numbers"]
+        expected = [f"{numbers[i]:02}" for row in preview["indices"] for i in row if numbers[i]]
         assert words[3 : 3 + len(expected)] == expected
         colors = doc[1].get_drawings()[len(expected) :]
         assert ["#" + "".join(f"{round(v * 255):02X}" for v in d["fill"]) for d in colors] == [
-            m["hex"] for m in preview["markers"]
+            m["hex"] for m, n in zip(preview["markers"], numbers, strict=True) if n
         ]
 
     covers = client.post(

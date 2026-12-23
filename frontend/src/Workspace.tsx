@@ -13,8 +13,7 @@ import {
 } from "@phosphor-icons/react";
 import { type JSX, useEffect, useRef, useState } from "react";
 
-import type { Page, Preview, Print } from "./model";
-import { number } from "./number";
+import { cellLabel, type Page, type Preview, type Print } from "./model";
 
 const modes = {
   Original: Photo,
@@ -69,6 +68,10 @@ function Art({
     }
     indices.forEach((row, y) =>
       row.forEach((index, x) => {
+        const label = cellLabel(result.numbers, index);
+        if (label === null) {
+          return;
+        }
         ctx.setTransform(
           scale,
           0,
@@ -80,7 +83,7 @@ function Art({
         if (puzzle) {
           ctx.stroke(dot);
           ctx.fillStyle = `rgba(0,0,0,${style.opacity})`;
-          ctx.fillText(number(index), 0, g.font * 0.36);
+          ctx.fillText(label, 0, g.font * 0.36);
         } else {
           ctx.fillStyle = markers[index]?.hex ?? "transparent";
           ctx.fill(dot);

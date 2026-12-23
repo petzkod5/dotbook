@@ -77,6 +77,8 @@ export interface Project {
 export interface Preview {
   markers: Marker[];
   indices: number[][];
+  /** Local key number per global marker, or null when the page prints no dot. */
+  numbers: (number | null)[];
   processed: string | null;
   selection: string | null;
   grid: {
@@ -175,6 +177,14 @@ export function defaultBook(title = "Untitled book"): Book {
   };
 }
 
+/** The label a page prints for a global marker, or null for paper and unused markers. */
+export function cellLabel(
+  numbers: (number | null)[],
+  index: number,
+): string | null {
+  const local = numbers[index];
+  return local == null ? null : String(local).padStart(2, "0");
+}
 /** The text to show for a rejected promise or caught exception. */
 export const message = (error: unknown): string =>
   error instanceof Error ? error.message : String(error);
