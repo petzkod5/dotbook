@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.2.1](https://github.com/petzkod5/dotbook/compare/v1.2.0...v1.2.1) (2026-12-23)
+
+
+### Bug Fixes
+
+* print combined books duplex and compact with tighter front matter ([#30](https://github.com/petzkod5/dotbook/issues/30)) ([df9b1e6](https://github.com/petzkod5/dotbook/commit/df9b1e61c6e9719f2476df2ad740794a2401cc12))
+
 ## [1.2.0](https://github.com/petzkod5/dotbook/compare/v1.1.0...v1.2.0) (2026-12-23)
 
 
