@@ -13,7 +13,8 @@ import {
 } from "@phosphor-icons/react";
 import { type JSX, useEffect, useRef, useState } from "react";
 
-import { number, type Page, type Preview, type Print } from "./model";
+import type { Page, Preview, Print } from "./model";
+import { number } from "./number";
 
 const modes = {
   Original: Photo,

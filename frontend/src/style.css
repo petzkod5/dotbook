@@ -76,6 +76,7 @@ button:focus-visible,
 input:focus-visible,
 select:focus-visible,
 textarea:focus-visible,
+.brand:focus-visible,
 .btn:focus-within {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
@@ -216,27 +217,6 @@ header {
 }
 .brand strong span {
   font-weight: 540;
-}
-.mark {
-  display: grid;
-  grid-template-columns: repeat(3, 7px);
-  gap: 2.5px;
-  transform: rotate(-9deg);
-}
-.mark i {
-  aspect-ratio: 1;
-  border-radius: 50%;
-  background: var(--accent);
-}
-.mark i:nth-child(2),
-.mark i:nth-child(4) {
-  background: #ff9761;
-}
-.mark i:first-child {
-  background: #ffbc79;
-}
-.mark i:last-child {
-  background: #c73623;
 }
 .project {
   font-size: 14px;

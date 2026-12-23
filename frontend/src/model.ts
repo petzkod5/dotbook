@@ -175,7 +175,6 @@ export function defaultBook(title = "Untitled book"): Book {
   };
 }
 
-export const number = (i: number): string => String(i + 1).padStart(2, "0");
 /** The text to show for a rejected promise or caught exception. */
 export const message = (error: unknown): string =>
   error instanceof Error ? error.message : String(error);

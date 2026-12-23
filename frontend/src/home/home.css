@@ -1,0 +1,454 @@
+:root {
+  --ink: #071f2e;
+  --cream: #faf4c6;
+  --sun: #fdc25a;
+  --accent: #ed5937;
+  --pad: clamp(20px, 3.4vw, 56px);
+  --bar: clamp(60px, 9svh, 84px);
+  --roll: cubic-bezier(0.2, 0.85, 0.25, 1);
+  font-family: "DM Sans Variable", sans-serif;
+  color: var(--ink);
+  background: #ed5937;
+  -webkit-font-smoothing: antialiased;
+  -webkit-tap-highlight-color: transparent;
+  -webkit-text-size-adjust: 100%;
+}
+*,
+*::before {
+  box-sizing: border-box;
+  margin: 0;
+}
+a,
+button {
+  font: inherit;
+  color: inherit;
+  text-decoration: none;
+}
+.home {
+  position: relative;
+}
+.stage {
+  position: sticky;
+  top: 0;
+  height: 100lvh;
+  overflow: clip;
+}
+canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  touch-action: pan-y;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+/* Toolbars on phones never cover anything inside the small viewport height. */
+.screen {
+  position: absolute;
+  inset: 0 0 auto;
+  height: 100svh;
+  pointer-events: none;
+}
+.screen :is(a, button) {
+  pointer-events: auto;
+}
+header {
+  position: absolute;
+  inset: 0 0 auto;
+  z-index: 1;
+  height: var(--bar);
+  padding: env(safe-area-inset-top) max(var(--pad), env(safe-area-inset-right))
+    0 max(var(--pad), env(safe-area-inset-left));
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  transition: color 0.25s;
+}
+.night header {
+  color: #fff;
+}
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  font-size: 22px;
+  font-weight: 820;
+  letter-spacing: -0.055em;
+  border-radius: 6px;
+}
+.home .mark i:nth-child(n) {
+  background: currentColor;
+}
+.brand:hover .mark {
+  rotate: 90deg;
+}
+.brand .mark {
+  transition: rotate 0.5s var(--roll);
+}
+a:focus-visible,
+button:focus-visible {
+  outline: 3px solid currentColor;
+  outline-offset: 4px;
+}
+
+/* A dot of ink spreads across the button from the pointer's side. */
+.go {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 56px;
+  padding: 0 30px;
+  border-radius: 99px;
+  background: var(--ink);
+  color: #fff;
+  font-size: 18px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  white-space: nowrap;
+  transition:
+    color 0.25s,
+    background 0.25s,
+    scale 0.18s var(--roll);
+}
+.go::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  left: -12%;
+  width: 124%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: #fff;
+  translate: 0 75%;
+  scale: 0.2;
+  transition:
+    translate 0.45s var(--roll),
+    scale 0.45s var(--roll);
+}
+.go:active {
+  scale: 0.95;
+}
+header .go {
+  min-height: 44px;
+  padding: 0 20px;
+  font-size: 16px;
+}
+.night header .go {
+  background: #fff;
+  color: var(--ink);
+}
+.night header .go::before {
+  background: var(--sun);
+}
+@media (hover: hover) {
+  .go:hover,
+  .night header .go:hover {
+    color: var(--ink);
+  }
+  .go:hover::before {
+    translate: 0 0;
+    scale: 1;
+  }
+}
+
+h1,
+h2 {
+  font-weight: 880;
+  letter-spacing: -0.06em;
+  line-height: 0.92;
+}
+p {
+  font-size: clamp(17px, 2.3vw, 22px);
+  font-weight: 540;
+  line-height: 1.42;
+  letter-spacing: -0.015em;
+  text-wrap: pretty;
+}
+.opening,
+.middle,
+.finale {
+  position: absolute;
+  left: max(var(--pad), env(safe-area-inset-left));
+  right: max(var(--pad), env(safe-area-inset-right));
+}
+.opening {
+  top: calc(var(--bar) + 1.5svh);
+  width: fit-content;
+}
+.opening h1 {
+  font-size: min(15.6vw, 15svh);
+}
+.opening p {
+  max-width: 33em;
+  margin: 0.9em 0 1.2em;
+}
+.line {
+  display: block;
+  width: fit-content;
+  /* Room for descenders inside the mask. */
+  padding: 0.04em 0.06em 0.14em 0;
+  margin-bottom: -0.14em;
+  overflow: clip;
+}
+.line > span {
+  display: block;
+}
+
+.middle {
+  top: var(--bar);
+  bottom: 0;
+  color: #fff;
+  display: grid;
+  grid-template: auto minmax(0, 1fr) auto / minmax(0, 1fr);
+}
+.middle h2 {
+  font-size: min(12vw, 9svh);
+}
+.talk {
+  display: grid;
+  padding-top: 0.5svh;
+}
+.words {
+  grid-area: 1/1;
+}
+.words .line {
+  display: inline-block;
+  padding-right: 0;
+  vertical-align: top;
+}
+.words p {
+  margin-top: 0.5em;
+  max-width: 30em;
+}
+.words .line > span,
+.words p {
+  transition:
+    transform 0.6s var(--roll),
+    opacity 0.35s;
+}
+.words .line + .line > span {
+  transition-delay: 0.07s;
+}
+.words.on p {
+  transition-delay: 0.18s;
+}
+/* Past the mask by enough to hide the marker number, which is taller than its line. */
+.words:not(.on) .line > span {
+  transform: translateY(150%);
+}
+.words.past .line > span {
+  transform: translateY(-150%);
+}
+.words:not(.on) p {
+  opacity: 0;
+  transform: translateY(18px);
+  transition-duration: 0.12s;
+}
+.words.past p {
+  transform: translateY(-18px);
+}
+.chip {
+  display: inline-grid;
+  place-items: center;
+  vertical-align: 0.06em;
+  width: 1.62em;
+  height: 1.62em;
+  margin: -0.2em 0;
+  border-radius: 50%;
+  overflow: clip;
+  font-size: 0.56em;
+  letter-spacing: -0.04em;
+  color: var(--ink);
+  transition: background 0.15s;
+}
+.chip > span {
+  animation: roll 0.3s var(--roll);
+}
+.chip.dark {
+  /* Marker 01 is nearly the color of the paint behind it. */
+  outline: 0.05em solid #fff3;
+  outline-offset: -0.05em;
+}
+.slot {
+  margin: 2svh 0;
+}
+
+/* The markers stand along the edge of the screen, tips toward the page. */
+.pens {
+  display: flex;
+  align-items: flex-end;
+  gap: clamp(2px, 0.6vw, 6px);
+  visibility: hidden;
+  transition: visibility 0.5s;
+}
+.pens button {
+  flex: 1;
+  min-width: 0;
+  height: calc(46px + env(safe-area-inset-bottom));
+  margin-bottom: -8px;
+  padding: 0 0 calc(8px + env(safe-area-inset-bottom));
+  border: 0;
+  border-radius: 99px 99px 0 0;
+  font-size: clamp(12px, 1.7vw, 16px);
+  font-weight: 750;
+  letter-spacing: -0.03em;
+  color: var(--ink);
+  cursor: pointer;
+  transform: translateY(110%);
+  transition: transform 0.45s var(--roll);
+}
+.pens button:nth-child(even) {
+  transition-delay: 0.05s;
+}
+.chip.dark,
+.pens .dark {
+  color: #fff;
+}
+.pens.out {
+  visibility: visible;
+}
+.pens.out button {
+  transform: none;
+}
+.pens.out .using {
+  transform: translateY(-12px);
+}
+.pens button:first-child {
+  box-shadow: inset 0 0 0 1.5px #fff3;
+}
+
+.finale {
+  top: calc(var(--bar) + 0.5svh);
+  bottom: calc(2.5svh + env(safe-area-inset-bottom));
+  display: grid;
+  grid-template: auto auto minmax(0, 1fr) / minmax(0, 1fr);
+}
+.finale h2 {
+  font-size: min(10.4vw, 11svh);
+}
+.finale .ask {
+  display: grid;
+  justify-items: start;
+  gap: 1.1em;
+  margin: 0.9em 0 3svh;
+}
+.finale p {
+  max-width: 34em;
+}
+
+@keyframes roll {
+  from {
+    transform: translateY(112%);
+  }
+}
+.opening .line > span {
+  animation: roll 0.8s 0.1s var(--roll) backwards;
+}
+.opening .line + .line > span {
+  animation-delay: 0.2s;
+}
+.opening :is(p, .go) {
+  animation: arrive 0.6s 0.75s var(--roll) backwards;
+}
+.opening .go {
+  animation-delay: 0.85s;
+}
+@keyframes arrive {
+  from {
+    opacity: 0;
+    transform: translateY(24px);
+  }
+}
+
+/* Wide screens put the words beside the page and the markers down the side. */
+@media (min-aspect-ratio: 11/10) {
+  .opening {
+    top: calc(var(--bar) + 4svh);
+  }
+  .opening h1 {
+    font-size: min(10vw, 20svh);
+  }
+  .opening p {
+    max-width: 27em;
+  }
+  .middle {
+    grid-template: minmax(0, 1fr) / minmax(0, 1fr) minmax(0, 1.05fr) auto;
+    column-gap: 3vw;
+    right: 0;
+  }
+  .talk {
+    align-content: center;
+    padding: 0 0 var(--bar);
+  }
+  .middle h2 {
+    font-size: min(8.4vw, 18svh);
+  }
+  .words .line {
+    display: block;
+  }
+  .words p {
+    max-width: 24em;
+    margin-top: 1em;
+  }
+  .slot {
+    margin: 0 0 3.5svh;
+  }
+  .pens {
+    flex-direction: column;
+    justify-content: center;
+    gap: clamp(1px, 0.5svh, 5px);
+    padding-bottom: var(--bar);
+  }
+  .pens button {
+    flex: none;
+    width: calc(clamp(52px, 5vw, 76px) + env(safe-area-inset-right));
+    height: min(44px, calc((100svh - 2 * var(--bar)) / 14 - 2px));
+    margin: 0 -10px 0 0;
+    padding: 0 calc(10px + env(safe-area-inset-right)) 0 0;
+    border-radius: 99px 0 0 99px;
+    font-size: clamp(12px, 1.9svh, 16px);
+    transform: translateX(110%);
+  }
+  .pens.out .using {
+    transform: translateX(-16px);
+  }
+  .finale {
+    top: calc(var(--bar) + 1svh);
+    bottom: 4svh;
+  }
+  .finale h2 {
+    font-size: min(11.8vw, 20svh);
+  }
+  .finale .ask {
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    margin: 2svh 0 4svh;
+  }
+}
+/* A phone on its side has room for the headline or the details, not both. */
+@media (max-height: 460px) {
+  p {
+    font-size: 15px;
+    line-height: 1.35;
+  }
+  .opening h1,
+  .finale h2 {
+    font-size: min(10vw, 17svh);
+  }
+  .opening .go,
+  .finale .go {
+    min-height: 44px;
+    font-size: 16px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before {
+    animation: none !important;
+    transition: none !important;
+  }
+}

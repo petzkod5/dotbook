@@ -13,12 +13,12 @@ import {
   type Book,
   type Edit,
   MAX_MARKERS,
-  number,
   type Page,
   type Preview,
   type Print,
   rgb,
 } from "./model";
+import { number } from "./number";
 import { inset, SubjectBox } from "./SubjectBox";
 import { Select, Slider, Toggle } from "./ui";
 

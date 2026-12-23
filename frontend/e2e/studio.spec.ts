@@ -22,7 +22,7 @@ async function box(locator: Locator) {
   return bounds;
 }
 async function start(page: Page) {
-  await page.goto("/");
+  await page.goto("/studio/");
   await expect(page.getByRole("img", { name: "Colored mosaic" })).toBeVisible();
   await page.evaluate(() => document.fonts.ready);
 }

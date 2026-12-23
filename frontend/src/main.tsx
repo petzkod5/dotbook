@@ -32,7 +32,9 @@ import { createRoot } from "react-dom/client";
 
 import { Export } from "./Export";
 import { Inspector } from "./Inspector";
-import { download, message, move, number, type Project } from "./model";
+import { Mark } from "./Mark";
+import { download, message, move, type Project } from "./model";
+import { number } from "./number";
 import { Palette } from "./Palette";
 import {
   addPhotos,
@@ -329,16 +331,12 @@ function Studio({
         }}
       />
       <header className="row">
-        <div className="brand row">
-          <div className="mark">
-            {Array.from({ length: 9 }, (_, i) => (
-              <i key={i} />
-            ))}
-          </div>
+        <a className="brand row" href="/" aria-label="DotBook home">
+          <Mark />
           <strong>
             DotBook <span>Studio</span>
           </strong>
-        </div>
+        </a>
         <button
           type="button"
           className="icon pages-trigger"

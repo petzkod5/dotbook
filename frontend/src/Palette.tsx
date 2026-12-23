@@ -7,14 +7,8 @@ import {
 import Papa from "papaparse";
 import { type JSX, useRef, useState } from "react";
 
-import {
-  download,
-  type Marker,
-  MAX_MARKERS,
-  message,
-  number,
-  rgb,
-} from "./model";
+import { download, type Marker, MAX_MARKERS, message, rgb } from "./model";
+import { number } from "./number";
 import { Modal } from "./ui";
 
 /** Reads a JSON array, a CSV with a `code` header or comma-separated hex colors. */
