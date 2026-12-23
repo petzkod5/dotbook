@@ -292,7 +292,13 @@ def _convert(
     keys: int | None,
     legend_cols: int | None,
 ) -> Mosaic:
-    g = grid(page, book.print, len(markers) if keys is None else keys, legend_cols)
+    g = grid(
+        page,
+        book.print,
+        len(markers) if keys is None else keys,
+        legend_cols,
+        markers=len(markers),
+    )
     image = adjust(photo, page.edit, g.width / g.height)
     # Area filtering precedes sampling. Offset rows sample their actual centers.
     small = image.resize(
