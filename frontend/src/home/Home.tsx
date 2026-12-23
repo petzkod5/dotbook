@@ -195,7 +195,10 @@ export function Home(): JSX.Element {
                   </span>
                   <b>{colored.toLocaleString("en-US")}</b> {copy.counter.unit}
                 </p>
-                <p className="how">{copy.counter.line}</p>
+                <div className="notes">
+                  <p>{copy.counter.line}</p>
+                  <p>{copy.counter.finished}</p>
+                </div>
               </div>
               <div className="slot" />
               <div

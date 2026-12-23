@@ -185,7 +185,8 @@ p {
 }
 .opening p {
   max-width: 33em;
-  margin: 0.9em 0 1.2em;
+  margin: 0.8em 0 1.1em;
+  font-size: clamp(17px, 3vw, 26px);
 }
 .word {
   display: inline-block;
@@ -224,25 +225,37 @@ p {
   letter-spacing: -0.045em;
   font-variant-numeric: tabular-nums;
 }
-.how {
-  max-width: 30em;
+/* Both sentences share one place, so swapping them moves nothing else. */
+.notes {
+  display: grid;
   margin-top: 0.7em;
 }
-.talk > p {
+.notes p {
+  grid-area: 1/1;
+  max-width: 30em;
+}
+.talk p {
   transition:
     transform 0.6s var(--roll),
     opacity 0.35s;
 }
-.talk.on .how {
+.talk.on .notes p {
   transition-delay: 0.12s;
 }
-.talk:not(.on) > p {
+.talk:not(.on) p,
+.talk:not(.done) .notes p:last-child {
   opacity: 0;
   transform: translateY(24px);
 }
-/* The finished picture stands without an explanation. */
-.talk.done .how {
+/* The first sentence is gone before the second arrives. */
+.talk.done .notes p:first-child {
   opacity: 0;
+  transform: translateY(-12px);
+}
+.talk.done .notes p:first-child,
+.talk:not(.done) .notes p:last-child {
+  transition-delay: 0s;
+  transition-duration: 0.12s;
 }
 .chip {
   display: grid;
@@ -270,10 +283,6 @@ p {
 .done .chip {
   scale: 0;
   margin-left: -2.3em;
-}
-/* Without its sentence the count sits midway between the header and the picture. */
-.talk.done .count {
-  transform: translateY(0.9em);
 }
 .slot {
   margin: 2svh 0;
@@ -400,12 +409,11 @@ p {
   .done .chip {
     margin-left: 0;
   }
-  .talk.done .count {
-    transform: none;
-  }
-  .how {
-    max-width: 22em;
+  .notes {
     margin-top: 1.4em;
+  }
+  .notes p {
+    max-width: 22em;
   }
   .slot {
     margin: 0 0 3.5svh;
@@ -444,7 +452,8 @@ p {
 }
 /* A phone on its side has room for the headline or the details, not both. */
 @media (max-height: 460px) {
-  p {
+  p,
+  .opening p {
     font-size: 15px;
     line-height: 1.35;
   }

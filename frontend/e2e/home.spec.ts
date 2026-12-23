@@ -55,6 +55,10 @@ for (const { name, ...viewport } of sizes) {
 
     await scroll(page, 2.7);
     await expect(total(page)).toBeInViewport({ ratio: 1 });
+    const [line, finished] = [copy.counter.line, copy.counter.finished];
+    await expect(page.getByText(line)).toHaveCSS("opacity", "0");
+    await expect(page.getByText(finished)).toHaveCSS("opacity", "1");
+    await expect(page.getByText(finished)).toBeInViewport({ ratio: 1 });
 
     await scroll(page, LENGTH);
     await expect(heading(page, copy.book.title)).toBeInViewport({ ratio: 1 });

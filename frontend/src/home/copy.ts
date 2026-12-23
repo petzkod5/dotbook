@@ -4,12 +4,15 @@ export const copy = {
   studio: "Open Studio",
   opening: {
     title: "Make a coloring\u00a0book from your\u00a0photos",
-    line: "The person you give it to won’t know which photo you picked until they start coloring.",
+    line: "DotBook is free to use. Your photos and books are saved only on your own device.",
   },
   counter: {
     /** Follows the live number. */
     unit: "dots colored",
     line: "The key on each page shows which marker to dab on each numbered dot.",
+    /** Takes the place of the line above once every dot is colored. */
+    finished:
+      "The person you give it to won’t know which photo you picked until they start coloring.",
   },
   book: {
     title: "You can use the\u00a0markers you\u00a0already\u00a0own",
