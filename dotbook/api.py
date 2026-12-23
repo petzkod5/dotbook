@@ -62,6 +62,7 @@ class Preview(TypedDict):
     markers: list[Marker]
     grid: Grid
     indices: list[list[int]]
+    numbers: list[int | None]
     processed: str | None
 
 
@@ -268,6 +269,7 @@ def preview(
             "markers": markers,
             "grid": result.grid,
             "indices": result.indices.tolist(),
+            "numbers": result.numbers,
             "processed": (
                 "data:image/png;base64," + b64encode(encode(result.processed)).decode()
                 if processed

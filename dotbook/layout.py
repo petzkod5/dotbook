@@ -1,9 +1,13 @@
 """Coordinates in points measured from the top left of the trimmed sheet."""
 
 from dataclasses import dataclass
+from functools import lru_cache
 from math import sqrt
+from pathlib import Path
 
 from reportlab.lib.pagesizes import A4, A5, letter
+from reportlab.pdfbase import pdfmetrics
+from reportlab.pdfbase.ttfonts import TTFont
 
 from .models import Page, Print, Side
 
@@ -75,12 +79,40 @@ class Grid:
         )
 
 
-def grid(page: Page, style: Print, count: int) -> Grid:
+# Swatch, gap before the label, and gap before the next entry.
+KEY_SWATCH = 19.0
+# Key labels may shrink from 8 pt to fit more columns, but not below this.
+KEY_SIZES = (8.0, 7.5, 7.0, 6.5, 6.0)
+
+
+pdfmetrics.registerFont(
+    TTFont("StudioSans", str(Path(__file__).parent / "fonts" / "DejaVuSans.ttf"))
+)
+
+
+@lru_cache(maxsize=4096)
+def key_width(label: str, size: float) -> float:
+    return float(pdfmetrics.stringWidth(label, "StudioSans", size))
+
+
+def legend_layout(labels: list[str], width: float) -> tuple[int, float]:
+    """Columns and label size for a page key: the largest size that fits the most columns."""
+    best = (0, KEY_SIZES[0])
+    for size in KEY_SIZES:
+        widest = max((key_width(label, size) for label in labels), default=size)
+        cols = max(1, min(12, int(width // (KEY_SWATCH + widest + 4))))
+        if cols > best[0]:
+            best = (cols, size)
+    return best
+
+
+def grid(page: Page, style: Print, count: int, keys: int | None = None) -> Grid:
     area = sheet(style)
     edit = page.edit
     stagger = edit.shape in ("staggered", "hexagon")
     cols = edit.columns
-    keys = min(12, int(area.w // 32))
+    if keys is None:
+        keys = min(12, int(area.w // 32))
     legend = (10 + 17 * ((count + keys - 1) // keys)) if page.legend else 0
     available = area.h - 26 - legend
     offset = 0.5 if stagger else 0
