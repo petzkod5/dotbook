@@ -2,14 +2,13 @@
 export const copy = {
   /** The one action, used in the header and twice in the page. It opens the Studio. */
   studio: "Make a book",
-  opening: {
-    title: "Hide a\u00a0photo",
-    motto: "Color 2,000 dots to find it again.",
-  },
+  /** Fills the hero, then moves into the header. */
+  name: "DotBook",
+  line: "Your photos. Dot-by-number. All yours.",
   /** Follows the live count. */
   colored: "dots colored",
   book: {
-    title: "Hide a few of your\u00a0own",
+    title: "Start with your own\u00a0photos",
     line: "Free PDF download, no account. Your photos stay private, saved only on your device.",
   },
   /** Read aloud by screen readers. */

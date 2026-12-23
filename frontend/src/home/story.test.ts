@@ -39,12 +39,18 @@ it("moves through the chapters and markers in order", () => {
   expect(chapters).toEqual(chapters.slice().sort());
   expect([...new Set(chapters)]).toEqual([0, 1, 2, 3]);
   expect([...new Set(markers)]).toEqual(MARKERS.map((_, i) => i));
-  expect(moment(0)).toMatchObject({ night: 0, sun: 0, fit: 0, fill: 0 });
-  expect(moment(LENGTH)).toMatchObject({ sun: 1, shrink: 1, rise: 1 });
+  expect(moment(0)).toMatchObject({
+    night: 0,
+    sun: 0,
+    dock: 0,
+    fit: 0,
+    fill: 0,
+  });
+  expect(moment(LENGTH)).toMatchObject({ sun: 1, dock: 1, shrink: 1, rise: 1 });
 });
 it("rests on finished states when motion is reduced", () => {
   expect(rest(0.5)).toBe(0);
-  expect(moment(rest(1))).toMatchObject({ night: 1, fit: 1, drop: 1 });
+  expect(moment(rest(1))).toMatchObject({ night: 1, dock: 1, fit: 1, drop: 1 });
   expect(moment(rest(2.9))).toMatchObject({ fill: 1, sun: 0, shrink: 0 });
   expect(moment(rest(3.6))).toEqual(moment(LENGTH));
 });

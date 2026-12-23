@@ -21,6 +21,8 @@ export interface Moment {
   /** How far the dark and the yellow paint have risen up the screen. */
   night: number;
   sun: number;
+  /** The name's way from the hero to the header. */
+  dock: number;
   /** Close-up to whole page, then whole page to its place in the book. */
   fit: number;
   shrink: number;
@@ -71,6 +73,8 @@ export function moment(screens: number): Moment {
     marker: Math.min(MARKERS.length - 1, Math.floor(fill * MARKERS.length)),
     night,
     sun,
+    // Ends well before the dark paint reaches the header.
+    dock: ease(span(screens, 0.04, 0.46)),
     fit: ease(span(screens, 0.2, 1)),
     shrink: ease(span(screens, 3.05, 3.55)),
     drop: span(screens, 0.72, 1.2),

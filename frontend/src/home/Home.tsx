@@ -1,10 +1,10 @@
-import { Fragment, type JSX, useEffect, useRef, useState } from "react";
+import { type JSX, useEffect, useRef, useState } from "react";
 
 import { Mark } from "../Mark";
 import { number } from "../number";
 import { copy } from "./copy";
 import { type Ground, GROUNDS, Stage } from "./stage";
-import { type Chapter, LENGTH, MARKERS, type Rect } from "./story";
+import { type Chapter, LENGTH, MARKERS, mix, type Rect } from "./story";
 
 const DARK = new Set([0, 1, 5, 6, 7, 10]);
 
@@ -21,28 +21,12 @@ function StudioLink({ live = true }: { live?: boolean }): JSX.Element {
   );
 }
 
-/** The headline. Each word rolls up from behind its own line, wherever the line breaks. */
-function Title({ text }: { text: string }): JSX.Element {
-  return (
-    <h1>
-      {text.split(" ").map((word, i) => (
-        <Fragment key={word}>
-          <span className="word">
-            <span style={{ animationDelay: `${0.1 + i * 0.045}s` }}>
-              {word}
-            </span>
-          </span>{" "}
-        </Fragment>
-      ))}
-    </h1>
-  );
-}
-
 export function Home(): JSX.Element {
   const [chapter, setChapter] = useState<Chapter>(0);
   const [marker, setMarker] = useState(0);
   const [colored, setColored] = useState(0);
   const [ground, setGround] = useState<Ground>("coral");
+  const [docked, setDocked] = useState(false);
   const screenRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const stageRef = useRef<Stage>(null);
@@ -64,6 +48,10 @@ export function Home(): JSX.Element {
     const opening = find(".opening");
     const middle = find(".middle");
     const finale = find(".finale");
+    const name = find("h1");
+    const logo = find(".brand b");
+    // From the name in the hero to the same word in the header, and the line up to its edge.
+    const flight = { x: 0, y: 0, scale: 1, lift: 0 };
     // Each paint edge uncovers the next words, so no two sets ever overlap. Clipping keeps
     // every chapter readable to a screen reader.
     const cut = (node: HTMLElement, from: number, to: number) => {
@@ -71,7 +59,9 @@ export function Home(): JSX.Element {
       const above = Math.max(0, from - top);
       const below = Math.max(0, top + height - to);
       node.style.clipPath =
-        above + below > 0 ? `inset(${above}px -100vw ${below}px)` : "";
+        above + below > 0
+          ? `inset(${above > 0 ? `${above}px` : "-100vh"} -100vw ${below}px)`
+          : "";
     };
     const current = new Stage(
       ctx,
@@ -80,6 +70,17 @@ export function Home(): JSX.Element {
         cut(opening, 0, night);
         cut(middle, night, sun);
         cut(finale, sun, Infinity);
+        const { dock } = moment;
+        const { x, y, scale, lift } = flight;
+        // Shrink first and climb later, to pass under the header button on a phone.
+        const climb = dock ** 4;
+        name.style.transform =
+          dock > 0
+            ? `translate(${x * dock}px, ${y * climb}px) scale(${mix(1, scale, dock)})`
+            : "";
+        // The line and the button follow, so the name leaves no hole behind.
+        opening.style.setProperty("--lift", `${-lift * climb}px`);
+        setDocked(dock === 1);
         setChapter(moment.chapter);
         setMarker(moment.marker);
         setColored(count);
@@ -98,9 +99,15 @@ export function Home(): JSX.Element {
         height = frame.offsetHeight;
         window.scrollTo(0, place * height);
       }
+      name.style.transform = "";
+      const from = rect(name);
+      const to = rect(logo);
+      flight.x = to.x - from.x;
+      flight.y = to.y - from.y;
+      flight.scale = to.h / from.h;
       // Offsets ignore the entrance animation, so dots pile up around the final positions.
       const words = Array.from(
-        opening.querySelectorAll<HTMLElement>(".word, p, .go"),
+        opening.querySelectorAll<HTMLElement>("h1, p, .go"),
         (node) => ({
           x: opening.offsetLeft + node.offsetLeft,
           y: opening.offsetTop + node.offsetTop,
@@ -108,12 +115,14 @@ export function Home(): JSX.Element {
           h: node.offsetHeight,
         }),
       );
+      const top = find("header").offsetHeight;
+      flight.lift = opening.offsetTop + find(".opening p").offsetTop - top;
       scroll();
       current.resize({
         width: frame.offsetWidth,
         height,
         full: drawing.offsetHeight,
-        top: find("header").offsetHeight,
+        top,
         words,
         page: rect(find(".slot")),
         shelf: rect(find(".shelf")),
@@ -172,16 +181,18 @@ export function Home(): JSX.Element {
         />
         <div className="screen" ref={screenRef}>
           <header>
-            <a className="brand" href="/">
+            <a className={`brand ${docked ? "on" : ""}`} href="/">
               <Mark />
-              DotBook
+              <b>{copy.name}</b>
             </a>
             <StudioLink />
           </header>
           <main>
             <section className="opening">
-              <Title text={copy.opening.title} />
-              <p>{copy.opening.motto}</p>
+              <h1 className={docked ? "docked" : ""}>
+                <span>{copy.name}</span>
+              </h1>
+              <p>{copy.line}</p>
               <StudioLink live={chapter === 0} />
             </section>
             <section className="middle">

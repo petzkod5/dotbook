@@ -39,7 +39,7 @@ for (const { name, ...viewport } of sizes) {
       name: copy.labels.marker("03"),
       exact: true,
     });
-    await expect(heading(page, copy.opening.title)).toBeInViewport({
+    await expect(heading(page, copy.name)).toBeInViewport({
       ratio: 1,
     });
     await expect(page.getByRole("link", { name: copy.studio })).toHaveCount(3);
@@ -70,6 +70,48 @@ for (const { name, ...viewport } of sizes) {
   });
 }
 
+test("move the name from the hero into the header", async ({ page }) => {
+  await page.goto("/");
+  const logo = page.getByRole("banner").getByRole("link", { name: copy.name });
+  const name = heading(page, copy.name);
+  await expect(name).toBeInViewport({ ratio: 1 });
+  await expect(logo).toBeHidden();
+  await scroll(page, 0.5);
+  await expect(logo).toBeVisible();
+  await expect(name).toHaveCSS("opacity", "0");
+  // One word replaces the other in the same place, so the change cannot be seen.
+  const from = await name.boundingBox();
+  const to = await logo.getByText(copy.name).boundingBox();
+  for (const side of ["x", "y", "width", "height"] as const) {
+    expect(from?.[side]).toBeCloseTo(to?.[side] ?? 0, 0);
+  }
+  await scroll(page, 0);
+  await expect(logo).toBeHidden();
+  await expect(name).toHaveCSS("opacity", "1");
+});
+
+test("keep the line below the moving name", async ({ page }) => {
+  await page.goto("/");
+  const name = heading(page, copy.name);
+  const line = page.getByText(copy.line);
+  for (const { name: size, ...viewport } of sizes) {
+    await page.setViewportSize(viewport);
+    for (const screens of [0, 0.15, 0.25, 0.35, 0.45]) {
+      await scroll(page, screens);
+      await expect
+        .poll(
+          async () => {
+            const above = await name.boundingBox();
+            const below = await line.boundingBox();
+            return (below?.y ?? 0) - (above?.y ?? 0) - (above?.height ?? 0);
+          },
+          { message: `${size} at ${screens} screens` },
+        )
+        .toBeGreaterThan(0);
+    }
+  }
+});
+
 test("open the studio from the header and come back", async ({ page }) => {
   await page.goto("/");
   await page
@@ -78,13 +120,13 @@ test("open the studio from the header and come back", async ({ page }) => {
     .click();
   await expect(page.getByRole("img", { name: "Colored mosaic" })).toBeVisible();
   await page.getByRole("link", { name: "DotBook home" }).click();
-  await expect(heading(page, copy.opening.title)).toBeVisible();
+  await expect(heading(page, copy.name)).toBeVisible();
 });
 
 test("color dots with the pointer", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("/");
-  await expect(heading(page, copy.opening.title)).toBeVisible();
+  await expect(heading(page, copy.name)).toBeVisible();
   const color = () =>
     page.locator("canvas").evaluate((node: HTMLCanvasElement) => {
       const at = node.width / node.clientWidth;
