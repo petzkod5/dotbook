@@ -1,4 +1,4 @@
-import { packArchive, unpackArchive } from "./archive";
+import { bookPhotoIds, packArchive, unpackArchive } from "./archive";
 import {
   dbDeleteBook,
   dbGetBook,
@@ -52,10 +52,6 @@ function fromBase64(data: string): Blob {
 function stripExtension(filename: string): string {
   const base = filename.replace(/\.[^./\\]+$/, "").trim();
   return (base || "Photo").slice(0, 100);
-}
-
-function uniquePhotoIds(book: Book): string[] {
-  return Array.from(new Set(book.pages.map((p) => p.photo)));
 }
 
 async function decodeBlobs(blobs: Blob[]): Promise<StoredPhoto[]> {
@@ -229,10 +225,40 @@ export async function addPhotos(
   );
 }
 
+export async function setCoverPhoto(
+  bookId: string,
+  book: Book,
+  expectedRevision: number,
+  key: "front_photo" | "back_photo",
+  file: File,
+): Promise<Project> {
+  if (file.size > MAX_BYTES) {
+    throw new Error("Photo exceeds 25 MiB.");
+  }
+  const existing = await dbGetBook(bookId);
+  if (existing?.revision !== expectedRevision) {
+    throw new Error("Book changed in another tab. Reload to continue.");
+  }
+  const [photo] = await decodeBlobs([file]);
+  if (!photo) {
+    throw new Error("Photo decoding returned an incomplete response.");
+  }
+  const photoId = newId();
+  return dbPutBook(
+    {
+      id: bookId,
+      revision: existing.revision + 1,
+      updatedAt: Date.now(),
+      book: { ...book, print: { ...book.print, [key]: photoId } },
+    },
+    { [photoId]: photo },
+  );
+}
+
 export async function exportArchive(bookId: string, book: Book): Promise<Blob> {
   const stored = await dbLoadPhotos(bookId);
   const originals: Record<string, Blob> = {};
-  for (const id of uniquePhotoIds(book)) {
+  for (const id of bookPhotoIds(book)) {
     const photo = stored[id];
     if (!photo) {
       throw new Error("Missing original photograph for archive export.");
@@ -280,7 +306,7 @@ function appendThumbs(
   if (book.markers.length > 0) {
     return;
   }
-  for (const id of uniquePhotoIds(book)) {
+  for (const id of new Set(book.pages.map((p) => p.photo))) {
     const photo = photos[id];
     if (!photo) {
       throw new Error("Missing photo thumbnail for palette.");

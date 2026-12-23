@@ -176,6 +176,35 @@ describe("client-side archive and IndexedDB storage", () => {
     });
   });
 
+  it("round-trips uploaded cover images that no page references", async () => {
+    const { book, photoId, photo } = sampleBook();
+    const front = newId();
+    const back = newId();
+    book.print.front_photo = front;
+    book.print.back_photo = back;
+    const cover = new Blob([new Uint8Array([0x89, 0x50, 0x4e, 0x47, 9, 9])], {
+      type: "image/png",
+    });
+    const archive = await packArchive(book, {
+      [photoId]: photo.original,
+      [front]: cover,
+      [back]: photo.original,
+    });
+    const unpacked = await unpackArchive(archive);
+    expect(unpacked.book.print.front_photo).toBe(front);
+    expect(Object.keys(unpacked.originals).sort()).toEqual(
+      [photoId, front, back].sort(),
+    );
+    expect(
+      Array.from(
+        new Uint8Array(
+          (await unpacked.originals[front]?.arrayBuffer()) ??
+            new ArrayBuffer(0),
+        ),
+      ),
+    ).toEqual([0x89, 0x50, 0x4e, 0x47, 9, 9]);
+  });
+
   it("round-trips a .dotbook archive with exact photo bytes and rejects corruption", async () => {
     const { book, photoId, photo } = sampleBook();
     const archive = await packArchive(book, { [photoId]: photo.original });

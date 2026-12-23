@@ -126,13 +126,14 @@ class Book(Model):
             raise ValueError("Page IDs must be unique.")
         if len({m.code.casefold() for m in self.markers}) != len(self.markers):
             raise ValueError("Each marker needs a unique code.")
-        if any(
-            photo and photo not in self.photos
-            for photo in (self.print.front_photo, self.print.back_photo)
-        ):
-            raise ValueError("Choose a cover photograph from this book.")
         return self
 
     @property
     def photos(self) -> set[str]:
-        return {p.photo for p in self.pages}
+        """Page photos plus uploaded cover images, which no page references."""
+        covers = {
+            photo
+            for photo in (self.print.front_photo, self.print.back_photo)
+            if photo is not None
+        }
+        return {p.photo for p in self.pages} | covers

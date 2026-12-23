@@ -160,10 +160,9 @@ export function Export({
           </button>
           <small>
             Combined PDF · Includes blank inside covers
-            {p.sides === "double"
-              ? " and pads an odd interior"
-              : " and blank interior backs"}{" "}
-            for duplex printing.
+            {p.sides === "blanks"
+              ? " and blank interior backs."
+              : ". Prints both sides and pads an odd interior."}
           </small>
         </div>
         <a href="/api/print-proof.pdf" download className="link">
