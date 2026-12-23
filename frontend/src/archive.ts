@@ -11,6 +11,14 @@ const CENTRAL_SIG = 0x02014b50;
 const EOCD_SIG = 0x06054b50;
 const DOS_DATE_1980 = 0x0021;
 const PHOTO_ID = /^[a-f0-9]{32}$/;
+/** Page photos plus uploaded cover images, which no page references. */
+export function bookPhotoIds(book: Pick<Book, "pages" | "print">): string[] {
+  const covers = [book.print.front_photo, book.print.back_photo].filter(
+    (id): id is string => typeof id === "string",
+  );
+  return Array.from(new Set([...book.pages.map((p) => p.photo), ...covers]));
+}
+
 const ARCHIVE_ERROR =
   "Use a complete .dotbook archive from this version of Studio.";
 
@@ -45,9 +53,7 @@ export async function packArchive(
   book: Book,
   originals: Record<string, Blob>,
 ): Promise<Blob> {
-  const uniquePhotos = Array.from(
-    new Set(book.pages.map((p) => p.photo)),
-  ).sort();
+  const uniquePhotos = bookPhotoIds(book).sort();
   const entries: { name: string; data: Uint8Array }[] = [
     {
       name: "book.json",
@@ -185,7 +191,7 @@ export async function unpackArchive(
   const eocdPos = findEocd(bytes, view);
   const entryCount = view.getUint16(eocdPos + 10, true);
   const cdOffset = view.getUint32(eocdPos + 16, true);
-  if (entryCount > MAX_PAGES + 1 || cdOffset >= bytes.byteLength) {
+  if (entryCount > MAX_PAGES + 3 || cdOffset >= bytes.byteLength) {
     throw new Error(ARCHIVE_ERROR);
   }
 
@@ -259,8 +265,8 @@ export async function unpackArchive(
   if (!isValidBook(parsed)) {
     throw new Error(ARCHIVE_ERROR);
   }
-  const uniquePhotos = new Set(parsed.pages.map((p) => p.photo));
-  if (files.size !== uniquePhotos.size + 1) {
+  const uniquePhotos = bookPhotoIds(parsed);
+  if (files.size !== uniquePhotos.length + 1) {
     throw new Error(ARCHIVE_ERROR);
   }
   const originals: Record<string, Blob> = {};

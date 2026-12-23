@@ -46,6 +46,7 @@ import {
   type ProjectEntry,
   requestExport,
   saveProject,
+  setCoverPhoto,
 } from "./storage";
 import { Divider, Dropdown, Item, Modal } from "./ui";
 import { useBook } from "./useBook";
@@ -195,6 +196,14 @@ function Studio({
       );
       accept(nextProject, nextProject.book.pages[book.pages.length]?.id);
       setDrawer("");
+    });
+  }
+  function uploadCover(key: "front_photo" | "back_photo", file: File) {
+    void action("Adding cover image", async () => {
+      accept(
+        await setCoverPhoto(initial.id, book, saved.revision, key, file),
+        page?.id,
+      );
     });
   }
   function save(kind: ExportKind | "archive") {
@@ -698,6 +707,8 @@ function Studio({
         palette={() => {
           setModal("palette");
         }}
+        uploadCover={uploadCover}
+        coverThumbs={thumbUrls}
       />
       {modal === "palette" && (
         <Palette

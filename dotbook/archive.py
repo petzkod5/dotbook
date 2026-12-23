@@ -17,7 +17,7 @@ def pack(book: Book, originals: dict[str, bytes]) -> bytes:
 def read(z: ZipFile) -> tuple[Book, dict[str, bytes]]:
     entries = z.infolist()
     if (
-        len(entries) > MAX_PAGES + 1
+        len(entries) > MAX_PAGES + 3
         or any(
             i.compress_type != ZIP_STORED or i.file_size > MAX_BYTES or i.flag_bits & 1
             for i in entries

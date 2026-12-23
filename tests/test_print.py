@@ -110,7 +110,7 @@ def test_print_proof(tmp_path: Path) -> None:
 
 @pytest.mark.parametrize(
     ("mode", "count", "length"),
-    [("single", 2, 8), ("blanks", 2, 8), ("double", 1, 6), ("double", 2, 6)],
+    [("single", 2, 6), ("blanks", 2, 8), ("double", 1, 6), ("double", 2, 6)],
 )
 def test_combined_duplex_and_extended_text(mode: Sides, count: int, length: int) -> None:
     pid = new_id()
@@ -128,7 +128,7 @@ def test_combined_duplex_and_extended_text(mode: Sides, count: int, length: int)
         assert not doc[1].get_drawings()
         assert not doc[-2].get_drawings()
         assert "MYSTERY" in doc[2].get_text()
-        if mode == "double" and count == 2:
+        if mode != "blanks" and count == 2:
             assert "MYSTERY" in doc[3].get_text()
             assert doc[3].get_text("words")[0][0] == pytest.approx(36)
         else:
@@ -192,7 +192,7 @@ def test_preflight_and_combined_photos(tmp_path: Path) -> None:
     )
     assert pdf.status_code == 200
     with pymupdf.open(stream=pdf.content, filetype="pdf") as doc:
-        assert len(doc) == 12
+        assert len(doc) == 8
         assert doc[0].get_images()
         assert doc[-1].get_images()
     book.pages[-1].edit.columns = 100

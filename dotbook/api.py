@@ -167,9 +167,10 @@ def _palette_thumbs(
 ) -> dict[str, bytes]:
     if book.markers:
         return thumbs
-    if book.photos <= thumbs.keys():
+    page_photos = {p.photo for p in book.pages}
+    if page_photos <= thumbs.keys():
         return thumbs
-    if fallback is not None and book.photos <= fallback.keys():
+    if fallback is not None and page_photos <= fallback.keys():
         return fallback
     raise ValueError("Missing photo thumbnails for palette.")
 

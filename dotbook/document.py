@@ -25,6 +25,10 @@ for name, filename in [("StudioSans", "DejaVuSans.ttf"), ("Bold", "DejaVuSans-Bo
     pdfmetrics.registerFont(TTFont(name, str(fonts / filename)))
 
 INK = "#172932"
+HOW_TO = (
+    "Match each number to its swatch. Test the pens on this paper. Slide a spare sheet "
+    "underneath. Fill each dot, one color at a time. Step back to see the picture."
+)
 # Points of artwork a cover needs below its title.
 MIN_COVER_ART = 50
 # Smallest legend label size when codes and names need the room.
@@ -133,12 +137,17 @@ class Compositor:
 
     def begin(self, *, back: bool = False) -> Sheet:
         self.c.translate(self.bleed, self.bleed)
-        mirrored = self.style.sides == "double" and self.c.getPageNumber() % 2 == 0
+        # Combined books are duplex, so versos mirror the binding margin unless the
+        # book asks for blank backs. A stored "single" only affects the interior.
+        duplex = self.style.sides == "double" or (
+            self.combined and self.style.sides == "single"
+        )
+        mirrored = duplex and self.c.getPageNumber() % 2 == 0
         return sheet(self.style, reverse=back or mirrored)
 
     def finish(self) -> None:
         self.c.showPage()
-        if self.style.sides == "blanks" or (self.combined and self.style.sides == "single"):
+        if self.style.sides == "blanks":
             self.c.showPage()
 
     def render(self, page: Page) -> Cells:
@@ -226,34 +235,53 @@ class Compositor:
         self.finish()
 
     def instructions(self) -> None:
-        area = self.begin()
-        y = paragraph(self.c, area, "How to color", area.top, 16, bold=True)
-        paragraph(
-            self.c,
-            area,
-            "Match each number to its swatch. Test the pens on this paper. Slide a spare sheet underneath. Fill each dot, one color at a time. Step back to see the picture.",
-            y + 8,
-            10,
-        )
+        self.how_to(self.begin())
         self.finish()
 
     def reference(self) -> None:
-        per_sheet = int((self.trim.h - 28) // 22)
-        for start in range(0, len(self.markers), per_sheet):
+        """Marker reference in as many columns as the widest entry allows, after the how-to."""
+        labels = [
+            f"{i + 1:02}   {m.code}   {m.name}   {m.hex}" for i, m in enumerate(self.markers)
+        ]
+        width = 21 + max(pdfmetrics.stringWidth(label, "StudioSans", 8) for label in labels)
+        index = 0
+        first = True
+        while index < len(labels):
             area = self.begin()
-            text(self.c, area.left, area.top + 14, "Marker reference", 13, bold=True)
-            for i, m in enumerate(self.markers[start : start + per_sheet]):
-                y = area.top + 38 + i * 22
-                self.c.setFillColor(HexColor(m.hex))
+            top = area.top
+            if first and self.style.instructions:
+                top = self.how_to(area) + 24
+            first = False
+            text(self.c, area.left, top + 14, "Marker reference", 13, bold=True)
+            columns = max(1, int(area.w // (width + 12)))
+            rows = int((area.bottom - top - 28) // 22)
+            if rows < 1:
+                raise ValueError("Shorten the front matter or choose a larger sheet.")
+            pitch = 22.0
+            needed = -(-(len(labels) - index) // columns)
+            # Tighten rows a little, down to 17 pt, when that keeps the reference
+            # on this sheet, for example 128 markers below the how-to.
+            if rows < needed <= int((area.bottom - top - 28) // 17):
+                rows = needed
+                pitch = min(22.0, (area.bottom - top - 28) / rows)
+            chunk = labels[index : index + columns * rows]
+            rows = -(-len(chunk) // columns)
+            column_width = area.w / columns
+            if width > column_width:
+                raise ValueError("Shorten the marker name or choose a wider reference sheet.")
+            for offset, label in enumerate(chunk):
+                x = area.left + (offset // rows) * column_width
+                y = top + 38 + (offset % rows) * pitch
+                self.c.setFillColor(HexColor(self.markers[index + offset].hex))
                 self.c.setStrokeGray(0.6)
-                self.c.rect(area.left + 1, y - 9, 13, 13, fill=1)
-                label = f"{i + start + 1:02}   {m.code}   {m.name}   {m.hex}"
-                if pdfmetrics.stringWidth(label, "StudioSans", 8) > area.w - 21:
-                    raise ValueError(
-                        "Shorten the marker name or choose a wider reference sheet."
-                    )
-                text(self.c, area.left + 20, y, label, 8)
+                self.c.rect(x + 1, y - 9, 13, 13, fill=1)
+                text(self.c, x + 20, y, label, 8)
+            index += len(chunk)
             self.finish()
+
+    def how_to(self, area: Sheet) -> float:
+        y = paragraph(self.c, area, "How to color", area.top, 16, bold=True)
+        return paragraph(self.c, area, HOW_TO, y + 8, 10)
 
     def puzzle(self, number: int, page: Page) -> None:
         area = self.begin()
@@ -308,11 +336,11 @@ class Compositor:
             self.c.showPage()  # Inside front cover
         if self.style.dedication:
             self.dedication()
-        if self.style.instructions:
-            self.instructions()
         custom = any(m.code != f"{i:02}" or m.name for i, m in enumerate(self.markers, 1))
         if self.style.reference or custom:
             self.reference()
+        elif self.style.instructions:
+            self.instructions()
         for number, page in enumerate(self.book.pages, 1):
             self.puzzle(number, page)
         if self.style.answers:
