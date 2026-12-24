@@ -83,6 +83,41 @@ export function moment(screens: number): Moment {
   };
 }
 
+/** A part of the name: its place in the hero and in the header. */
+export interface Flight {
+  from: Rect;
+  to: Rect;
+}
+
+/**
+ * How far a part of the name has moved and shrunk. It keeps its place beside the first part.
+ * On upright screens it starts below that part, moves out to the right, then up into line.
+ */
+export function fly(
+  first: Flight,
+  { from, to }: Flight,
+  t: number,
+): { x: number; y: number; scale: number } {
+  const end = to.h / from.h;
+  const scale = mix(1, end, t);
+  const right = mix(
+    from.x - first.from.x,
+    (to.x - first.to.x) / end,
+    ease(span(t, 0.05, 0.6)),
+  );
+  const down = mix(
+    from.y - first.from.y,
+    (to.y - first.to.y) / end,
+    ease(span(t, 0.6, 1)),
+  );
+  // The name shrinks first and climbs later, to pass under the header button on a phone.
+  return {
+    x: mix(first.from.x, first.to.x, t) + right * scale - from.x,
+    y: mix(first.from.y, first.to.y, t ** 6) + down * scale - from.y,
+    scale,
+  };
+}
+
 /** With reduced motion each chapter shows its finished state instead of moving there. */
 export function rest(screens: number): number {
   const { chapter } = moment(screens);

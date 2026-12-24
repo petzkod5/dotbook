@@ -1,10 +1,9 @@
 /** Every word on the home page. `\u00a0` keeps two words on one line where a headline wraps. */
 export const copy = {
-  /** The one action, used in the header and twice in the page. It opens the Studio. */
+  /** The one action, used in the header and on the closing screen. It opens the Studio. */
   studio: "Make a book",
   /** Fills the hero, then moves into the header. */
   name: "DotBook",
-  line: "Your photos. Dot-by-number. All yours.",
   /** Follows the live count. */
   colored: "dots colored",
   book: {

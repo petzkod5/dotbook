@@ -4,6 +4,7 @@ import {
   closeUp,
   COLS,
   contain,
+  fly,
   FOX,
   LENGTH,
   MARKERS,
@@ -87,4 +88,28 @@ it("starts and ends a camera move exactly on its two places", () => {
   expect(end.x).toBeCloseTo(b.x);
   expect(end.y).toBeCloseTo(b.y);
   expect(end.pitch).toBeCloseTo(b.pitch);
+});
+
+it("moves the stacked name into one line without the parts touching", () => {
+  const dot = {
+    from: { x: 10, y: 70, w: 240, h: 140 },
+    to: { x: 57, y: 20, w: 34, h: 20 },
+  };
+  const book = {
+    from: { x: 10, y: 196, w: 354, h: 140 },
+    to: { x: 91, y: 20, w: 50, h: 20 },
+  };
+  expect(fly(dot, book, 0)).toEqual({ x: 0, y: 0, scale: 1 });
+  const end = fly(dot, book, 1);
+  expect(book.from.x + end.x).toBeCloseTo(book.to.x);
+  expect(book.from.y + end.y).toBeCloseTo(book.to.y);
+  expect(book.from.h * end.scale).toBeCloseTo(book.to.h);
+  for (let t = 0; t <= 1; t += 0.05) {
+    const a = fly(dot, dot, t);
+    const b = fly(dot, book, t);
+    const right = book.from.x + b.x - (dot.from.x + a.x + dot.from.w * a.scale);
+    const below = book.from.y + b.y - (dot.from.y + a.y);
+    // Beside the first part, or a whole line below it.
+    expect(right > -1 || below > 125 * a.scale).toBe(true);
+  }
 });

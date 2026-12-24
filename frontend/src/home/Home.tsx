@@ -1,12 +1,31 @@
-import { type JSX, useEffect, useRef, useState } from "react";
+import {
+  type CSSProperties,
+  type JSX,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 
 import { Mark } from "../Mark";
 import { number } from "../number";
 import { copy } from "./copy";
 import { type Ground, GROUNDS, Stage } from "./stage";
-import { type Chapter, LENGTH, MARKERS, mix, type Rect } from "./story";
+import {
+  type Chapter,
+  type Flight,
+  fly,
+  LENGTH,
+  MARKERS,
+  type Rect,
+} from "./story";
 
 const DARK = new Set([0, 1, 5, 6, 7, 10]);
+/** The marker of the two dots in the name. */
+const TINT = 8;
+const TINTS: CSSProperties & Record<`--${string}`, string | undefined> = {
+  "--tint": MARKERS[TINT],
+  "--number": `"${number(TINT)}"`,
+};
 
 function rect(node: Element): Rect {
   const { left, top, width, height } = node.getBoundingClientRect();
@@ -21,12 +40,44 @@ function StudioLink({ live = true }: { live?: boolean }): JSX.Element {
   );
 }
 
+/**
+ * copy.name drawn as a logo. The two o's in "Book" are dots of the page: one to color, one
+ * colored. Upright screens stack the two parts.
+ */
+function Name({
+  colored = true,
+  onTouch,
+}: {
+  colored?: boolean;
+  onTouch?: () => void;
+}): JSX.Element {
+  return (
+    <>
+      <span className="part">
+        <span>Dot</span>
+      </span>
+      <span className="part">
+        <span>B</span>
+        <i className={`dot ${colored ? "inked" : ""}`} onPointerEnter={onTouch}>
+          o
+        </i>
+        <i className="dot inked" onPointerEnter={onTouch}>
+          o
+        </i>
+        <span>k</span>
+      </span>
+    </>
+  );
+}
+
 export function Home(): JSX.Element {
   const [chapter, setChapter] = useState<Chapter>(0);
   const [marker, setMarker] = useState(0);
   const [colored, setColored] = useState(0);
   const [ground, setGround] = useState<Ground>("coral");
   const [docked, setDocked] = useState(false);
+  const [inked, setInked] = useState(false);
+  const [touched, setTouched] = useState(false);
   const screenRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const stageRef = useRef<Stage>(null);
@@ -49,9 +100,9 @@ export function Home(): JSX.Element {
     const middle = find(".middle");
     const finale = find(".finale");
     const name = find("h1");
-    const logo = find(".brand b");
-    // From the name in the hero to the same word in the header, and the line up to its edge.
-    const flight = { x: 0, y: 0, scale: 1, lift: 0 };
+    const parts = Array.from(name.querySelectorAll<HTMLElement>(".part"));
+    const places = Array.from(frame.querySelectorAll(".brand .part"));
+    let flights: Flight[] = [];
     // Each paint edge uncovers the next words, so no two sets ever overlap. Clipping keeps
     // every chapter readable to a screen reader.
     const cut = (node: HTMLElement, from: number, to: number) => {
@@ -71,15 +122,16 @@ export function Home(): JSX.Element {
         cut(middle, night, sun);
         cut(finale, sun, Infinity);
         const { dock } = moment;
-        const { x, y, scale, lift } = flight;
-        // Shrink first and climb later, to pass under the header button on a phone.
-        const climb = dock ** 4;
-        name.style.transform =
-          dock > 0
-            ? `translate(${x * dock}px, ${y * climb}px) scale(${mix(1, scale, dock)})`
-            : "";
-        // The line and the button follow, so the name leaves no hole behind.
-        opening.style.setProperty("--lift", `${-lift * climb}px`);
+        const [first] = flights;
+        parts.forEach((part, i) => {
+          const flight = flights[i];
+          if (first && flight) {
+            const { x, y, scale } = fly(first, flight, dock);
+            part.style.transform =
+              dock > 0 ? `translate(${x}px, ${y}px) scale(${scale})` : "";
+          }
+        });
+        setInked(dock > 0.3);
         setDocked(dock === 1);
         setChapter(moment.chapter);
         setMarker(moment.marker);
@@ -99,31 +151,17 @@ export function Home(): JSX.Element {
         height = frame.offsetHeight;
         window.scrollTo(0, place * height);
       }
-      name.style.transform = "";
-      const from = rect(name);
-      const to = rect(logo);
-      flight.x = to.x - from.x;
-      flight.y = to.y - from.y;
-      flight.scale = to.h / from.h;
-      // Offsets ignore the entrance animation, so dots pile up around the final positions.
-      const words = Array.from(
-        opening.querySelectorAll<HTMLElement>("h1, p, .go"),
-        (node) => ({
-          x: opening.offsetLeft + node.offsetLeft,
-          y: opening.offsetTop + node.offsetTop,
-          w: node.offsetWidth,
-          h: node.offsetHeight,
-        }),
-      );
-      const top = find("header").offsetHeight;
-      flight.lift = opening.offsetTop + find(".opening p").offsetTop - top;
+      flights = parts.map((part, i) => {
+        part.style.transform = "";
+        return { from: rect(part), to: rect(places[i] ?? part) };
+      });
       scroll();
       current.resize({
         width: frame.offsetWidth,
         height,
         full: drawing.offsetHeight,
-        top,
-        words,
+        top: find("header").offsetHeight,
+        words: [rect(opening)],
         page: rect(find(".slot")),
         shelf: rect(find(".shelf")),
       });
@@ -159,7 +197,7 @@ export function Home(): JSX.Element {
   return (
     <div
       className={`home ${ground}`}
-      style={{ height: `calc(${LENGTH} * 100svh + 100lvh)` }}
+      style={{ ...TINTS, height: `calc(${LENGTH} * 100svh + 100lvh)` }}
     >
       <div className="stage">
         <canvas
@@ -181,19 +219,28 @@ export function Home(): JSX.Element {
         />
         <div className="screen" ref={screenRef}>
           <header>
-            <a className={`brand ${docked ? "on" : ""}`} href="/">
+            <a
+              className={`brand ${docked ? "on" : ""}`}
+              href="/"
+              aria-label={copy.name}
+            >
               <Mark />
-              <b>{copy.name}</b>
+              <b>
+                <Name />
+              </b>
             </a>
             <StudioLink />
           </header>
           <main>
             <section className="opening">
-              <h1 className={docked ? "docked" : ""}>
-                <span>{copy.name}</span>
+              <h1 className={docked ? "docked" : ""} aria-label={copy.name}>
+                <Name
+                  colored={inked || touched}
+                  onTouch={() => {
+                    setTouched(true);
+                  }}
+                />
               </h1>
-              <p>{copy.line}</p>
-              <StudioLink live={chapter === 0} />
             </section>
             <section className="middle">
               <div className={talk}>

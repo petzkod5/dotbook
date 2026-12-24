@@ -42,7 +42,7 @@ for (const { name, ...viewport } of sizes) {
     await expect(heading(page, copy.name)).toBeInViewport({
       ratio: 1,
     });
-    await expect(page.getByRole("link", { name: copy.studio })).toHaveCount(3);
+    await expect(page.getByRole("link", { name: copy.studio })).toHaveCount(2);
     await expect(marker).toBeHidden();
 
     await scroll(page, 1.7);
@@ -70,46 +70,45 @@ for (const { name, ...viewport } of sizes) {
   });
 }
 
-test("move the name from the hero into the header", async ({ page }) => {
-  await page.goto("/");
-  const logo = page.getByRole("banner").getByRole("link", { name: copy.name });
-  const name = heading(page, copy.name);
-  await expect(name).toBeInViewport({ ratio: 1 });
-  await expect(logo).toBeHidden();
-  await scroll(page, 0.5);
-  await expect(logo).toBeVisible();
-  await expect(name).toHaveCSS("opacity", "0");
-  // One word replaces the other in the same place, so the change cannot be seen.
-  const from = await name.boundingBox();
-  const to = await logo.getByText(copy.name).boundingBox();
-  for (const side of ["x", "y", "width", "height"] as const) {
-    expect(from?.[side]).toBeCloseTo(to?.[side] ?? 0, 0);
-  }
-  await scroll(page, 0);
-  await expect(logo).toBeHidden();
-  await expect(name).toHaveCSS("opacity", "1");
-});
-
-test("keep the line below the moving name", async ({ page }) => {
-  await page.goto("/");
-  const name = heading(page, copy.name);
-  const line = page.getByText(copy.line);
-  for (const { name: size, ...viewport } of sizes) {
+for (const { name: size, ...viewport } of sizes.filter(({ name }) =>
+  ["desktop", "phone"].includes(name),
+)) {
+  test(`move the name from the hero into the header on ${size}`, async ({
+    page,
+  }) => {
     await page.setViewportSize(viewport);
-    for (const screens of [0, 0.15, 0.25, 0.35, 0.45]) {
-      await scroll(page, screens);
-      await expect
-        .poll(
-          async () => {
-            const above = await name.boundingBox();
-            const below = await line.boundingBox();
-            return (below?.y ?? 0) - (above?.y ?? 0) - (above?.height ?? 0);
-          },
-          { message: `${size} at ${screens} screens` },
-        )
-        .toBeGreaterThan(0);
+    await page.goto("/");
+    const logo = page
+      .getByRole("banner")
+      .getByRole("link", { name: copy.name });
+    const name = heading(page, copy.name);
+    await expect(name).toBeInViewport({ ratio: 1 });
+    await expect(logo).toBeHidden();
+    await scroll(page, 0.5);
+    await expect(logo).toBeVisible();
+    await expect(name).toHaveCSS("opacity", "0");
+    // One word replaces the other in the same place, so the change cannot be seen.
+    for (const part of [0, 1]) {
+      const from = await name.locator(".part").nth(part).boundingBox();
+      const to = await logo.locator(".part").nth(part).boundingBox();
+      for (const side of ["x", "y", "width", "height"] as const) {
+        expect(from?.[side]).toBeCloseTo(to?.[side] ?? 0, 0);
+      }
     }
-  }
+    await scroll(page, 0);
+    await expect(logo).toBeHidden();
+    await expect(name).toHaveCSS("opacity", "1");
+  });
+}
+
+test("color the blank dot in the name", async ({ page }) => {
+  await page.goto("/");
+  const dots = heading(page, copy.name).locator(".dot");
+  await expect(dots).toHaveCount(2);
+  await expect(dots.first()).not.toHaveClass(/inked/);
+  await expect(dots.last()).toHaveClass(/inked/);
+  await dots.first().hover();
+  await expect(dots.first()).toHaveClass(/inked/);
 });
 
 test("open the studio from the header and come back", async ({ page }) => {
