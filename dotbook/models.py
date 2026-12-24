@@ -86,6 +86,8 @@ class Page(Model):
     name: Title
     edit: Edit = Field(default_factory=Edit)
     legend: bool = True
+    # Most palette markers this page may use, not counting paper. 0 means no limit.
+    max_markers: int = Field(default=0, ge=0, le=MAX_MARKERS)
 
 
 class Print(Model):

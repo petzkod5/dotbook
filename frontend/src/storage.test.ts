@@ -260,4 +260,20 @@ describe("client-side archive and IndexedDB storage", () => {
     expect(await dbGetBook(bookId)).toBeUndefined();
     expect(await dbLoadPhotos(bookId)).toEqual({});
   });
+
+  it("keeps a page's max markers and loads older pages without it", async () => {
+    const { book, photoId, photo } = sampleBook();
+    const [first] = book.pages;
+    if (!first) {
+      throw new Error("Sample book has no page.");
+    }
+    book.pages = [
+      { ...first, max_markers: 6 },
+      { ...first, id: newId() },
+    ];
+    const archive = await packArchive(book, { [photoId]: photo.original });
+    const unpacked = await unpackArchive(archive);
+    expect(unpacked.book.pages[0]?.max_markers).toBe(6);
+    expect(unpacked.book.pages[1]?.max_markers ?? 0).toBe(0);
+  });
 });

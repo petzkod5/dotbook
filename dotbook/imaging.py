@@ -283,6 +283,84 @@ def page_key(markers: list[Marker], used: set[int]) -> list[int | None]:
     return numbers
 
 
+def _subset_error(dist: np.ndarray, weights: np.ndarray, subset: list[int]) -> float:
+    return float((dist[:, subset].min(axis=1) * weights).sum())
+
+
+def _top_frequency(dist: np.ndarray, weights: np.ndarray, count: int) -> list[int]:
+    freq = np.bincount(dist.argmin(axis=1), weights=weights, minlength=dist.shape[1])
+    return sorted(sorted(range(dist.shape[1]), key=lambda i: (-freq[i], i))[:count])
+
+
+def _forward(dist: np.ndarray, weights: np.ndarray, count: int) -> list[int]:
+    chosen: list[int] = []
+    best = np.full(dist.shape[0], np.inf)
+    while len(chosen) < count:
+        cost = [
+            np.inf if c in chosen else ((np.minimum(best, dist[:, c]) * weights).sum())
+            for c in range(dist.shape[1])
+        ]
+        pick = int(np.argmin(cost))
+        chosen.append(pick)
+        best = np.minimum(best, dist[:, pick])
+    return sorted(chosen)
+
+
+def _swap(dist: np.ndarray, weights: np.ndarray, subset: list[int]) -> list[int]:
+    """Replace one chosen marker at a time while that lowers the total error."""
+    subset = list(subset)
+    while True:
+        improved = False
+        for i in range(len(subset)):
+            rest = [s for j, s in enumerate(subset) if j != i]
+            base = dist[:, rest].min(axis=1) if rest else np.full(dist.shape[0], np.inf)
+            cost = (np.minimum(base[:, None], dist) * weights[:, None]).sum(axis=0)
+            current = cost[subset[i]]
+            cost[subset] = np.inf
+            pick = int(np.argmin(cost))
+            if cost[pick] < current - 1e-9:
+                subset[i] = pick
+                improved = True
+        if not improved:
+            return sorted(subset)
+
+
+def limit(
+    pixels: np.ndarray, indices: np.ndarray, markers: list[Marker], cap: int
+) -> np.ndarray:
+    """Remap a page to at most `cap` non-paper markers with the least total color error.
+
+    Paper cells keep their marker. The subset search starts from greedy forward
+    selection and from the `cap` most frequent nearest matches, refines each by
+    swaps, and keeps the lower-error result.
+    """
+    ink = [i for i, m in enumerate(markers) if not paper(m)]
+    flat = indices.reshape(-1)
+    is_paper = np.array([paper(m) for m in markers])
+    colored = ~is_paper[flat]
+    if cap <= 0 or len(set(flat[colored].tolist())) <= cap or len(ink) <= cap:
+        return indices
+    cells, inverse, counts = np.unique(
+        pixels.reshape(-1, 3)[colored], axis=0, return_inverse=True, return_counts=True
+    )
+    weights = counts.astype(np.float64)
+    lab = rgb2lab(cells)
+    colors = rgb2lab(np.array([markers[i].rgb for i in ink], dtype=np.uint8))
+    dist = np.empty((len(cells), len(ink)))
+    for i in range(0, len(lab), 2048):
+        dist[i : i + 2048] = deltaE_ciede2000(lab[i : i + 2048, None, :], colors[None, :, :])
+    options = [
+        _swap(dist, weights, _forward(dist, weights, cap)),
+        _swap(dist, weights, _top_frequency(dist, weights, cap)),
+    ]
+    best = min(options, key=lambda s: (_subset_error(dist, weights, s), s))
+    chosen = np.array(best)
+    nearest = chosen[dist[:, chosen].argmin(axis=1)]
+    result = flat.copy()
+    result[colored] = np.array(ink)[nearest][inverse.reshape(-1)]
+    return result.reshape(indices.shape)
+
+
 def _convert(
     page: Page,
     book: Book,
@@ -316,7 +394,10 @@ def _convert(
         pixels = np.clip(pixels + (bayer[r % 4, c % 4, None] - 7.5) * 2, 0, 255).astype(
             np.uint8
         )
-    return Mosaic(g, match(pixels, markers), image)
+    indices = match(pixels, markers)
+    if page.max_markers:
+        indices = limit(pixels, indices, markers, page.max_markers)
+    return Mosaic(g, indices, image)
 
 
 def convert(page: Page, book: Book, markers: list[Marker], photo: bytes) -> Mosaic:
@@ -341,6 +422,10 @@ def convert(page: Page, book: Book, markers: list[Marker], photo: bytes) -> Mosa
         labels = [key_label(n, markers[i]) for i, n in enumerate(numbers) if n is not None]
         wanted = (len(labels), legend_layout(labels, sheet(book.print).w)[0])
         if grown == used and layout == wanted:
+            if page.max_markers:
+                # Earlier passes can pick a different subset once the key frees rows,
+                # so the union may hold more markers than the cap. Key the final cells.
+                numbers = page_key(markers, present)
             mosaic.numbers = numbers
             return mosaic
         used, layout = grown, wanted
