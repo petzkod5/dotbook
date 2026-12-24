@@ -263,7 +263,10 @@ describe("client-side archive and IndexedDB storage", () => {
 
   it("keeps a page's max markers and loads older pages without it", async () => {
     const { book, photoId, photo } = sampleBook();
-    const first = book.pages[0]!;
+    const [first] = book.pages;
+    if (!first) {
+      throw new Error("Sample book has no page.");
+    }
     book.pages = [
       { ...first, max_markers: 6 },
       { ...first, id: newId() },
