@@ -4,6 +4,8 @@
   --sun: #fdc25a;
   --accent: #ed5937;
   --pad: clamp(20px, 3.4vw, 56px);
+  --left: max(var(--pad), env(safe-area-inset-left));
+  --right: max(var(--pad), env(safe-area-inset-right));
   --bar: clamp(60px, 9svh, 84px);
   --roll: cubic-bezier(0.2, 0.85, 0.25, 1);
   font-family: "DM Sans Variable", sans-serif;
@@ -27,6 +29,7 @@ button {
 }
 .home {
   position: relative;
+  height: 100%;
 }
 .stage {
   position: sticky;
@@ -39,7 +42,7 @@ canvas {
   inset: 0;
   width: 100%;
   height: 100%;
-  touch-action: pan-y;
+  touch-action: pan-y pinch-zoom;
   user-select: none;
   -webkit-user-select: none;
   -webkit-touch-callout: none;
@@ -49,6 +52,7 @@ canvas {
   position: absolute;
   inset: 0 0 auto;
   height: 100svh;
+  container-type: inline-size;
   pointer-events: none;
 }
 .screen :is(a, button) {
@@ -59,14 +63,14 @@ header {
   inset: 0 0 auto;
   z-index: 1;
   height: var(--bar);
-  padding: env(safe-area-inset-top) max(var(--pad), env(safe-area-inset-right))
-    0 max(var(--pad), env(safe-area-inset-left));
+  padding: env(safe-area-inset-top) var(--right) 0 var(--left);
   display: flex;
   align-items: center;
   justify-content: space-between;
   transition: color 0.25s;
 }
 .night header {
+  --ring: #fff;
   color: #fff;
 }
 .brand {
@@ -175,7 +179,8 @@ header {
 }
 a:focus-visible,
 button:focus-visible {
-  outline: 3px solid currentColor;
+  /* The ring sits outside the control, so it contrasts with the paint there. */
+  outline: 3px solid var(--ring, var(--ink));
   outline-offset: 4px;
 }
 
@@ -260,8 +265,8 @@ p {
 .middle,
 .finale {
   position: absolute;
-  left: max(var(--pad), env(safe-area-inset-left));
-  right: max(var(--pad), env(safe-area-inset-right));
+  left: var(--left);
+  right: var(--right);
 }
 .opening {
   top: calc(var(--bar) + 1.5svh);
@@ -270,7 +275,7 @@ p {
   white-space: nowrap;
   /* The stems of D and B line up with the edge of the page. */
   margin-left: -0.065em;
-  font-size: min(calc((100vw - 2 * var(--pad)) / 2.29), 31svh);
+  font-size: min(calc((100cqi - var(--left) - var(--right)) / 2.29), 31svh);
 }
 .opening .part {
   display: block;
@@ -289,6 +294,7 @@ p {
 }
 
 .middle {
+  --ring: #fff;
   top: var(--bar);
   bottom: 0;
   color: #fff;
@@ -361,6 +367,7 @@ p {
   transition: visibility 0.5s;
 }
 .pens button {
+  position: relative;
   flex: 1;
   min-width: 0;
   height: calc(46px + env(safe-area-inset-bottom));
@@ -383,6 +390,9 @@ p {
 .pens .dark {
   color: #fff;
 }
+.pens button:focus-visible {
+  z-index: 1;
+}
 .pens.out {
   visibility: visible;
 }
@@ -404,7 +414,7 @@ p {
 }
 .finale h2 {
   /* One line from edge to edge. */
-  font-size: min(calc((100vw - 2 * var(--pad)) / 12.2), 14svh);
+  font-size: min(calc((100cqi - var(--left) - var(--right)) / 12.2), 14svh);
 }
 .finale .ask {
   display: grid;
@@ -496,7 +506,7 @@ p {
     top: calc(var(--bar) + 4svh);
   }
   .opening h1 {
-    font-size: min(calc((100vw - 2 * var(--pad)) / 3.87), 54svh);
+    font-size: min(calc((100cqi - var(--left) - var(--right)) / 3.87), 54svh);
   }
   .opening .part {
     display: inline-block;
@@ -581,6 +591,35 @@ p {
   .finale .go {
     min-height: 44px;
     font-size: 16px;
+  }
+}
+/* Two short columns there keep every marker large enough to tap. */
+@media (max-height: 460px) and (min-aspect-ratio: 11/10) {
+  .pens {
+    display: grid;
+    grid: repeat(7, minmax(0, 38px)) / auto-flow auto;
+    place-content: center;
+    align-items: stretch;
+    gap: 2px 4px;
+    padding: 0 max(8px, env(safe-area-inset-right)) 0 0;
+  }
+  .pens button {
+    width: 46px;
+    height: auto;
+    margin: 0;
+    padding: 0;
+    border-radius: 99px;
+    transform: translateX(300%);
+  }
+  .pens.out .using {
+    transform: scale(1.18);
+    z-index: 1;
+  }
+}
+/* On the narrowest phones the markers reach closer to the edges. */
+@media (max-width: 375px) and (max-aspect-ratio: 11/10) {
+  .pens {
+    margin: 0 -12px;
   }
 }
 @media (prefers-reduced-motion: reduce) {

@@ -10,14 +10,7 @@ import { Mark } from "../Mark";
 import { number } from "../number";
 import { copy } from "./copy";
 import { type Ground, GROUNDS, Stage } from "./stage";
-import {
-  type Chapter,
-  type Flight,
-  fly,
-  LENGTH,
-  MARKERS,
-  type Rect,
-} from "./story";
+import { type Chapter, type Flight, fly, MARKERS, type Rect } from "./story";
 
 const DARK = new Set([0, 1, 5, 6, 7, 10]);
 /** The marker of the two dots in the name. */
@@ -140,14 +133,19 @@ export function Home(): JSX.Element {
       },
     );
     stageRef.current = current;
-    const scroll = () => {
-      current.scroll(window.scrollY / frame.offsetHeight);
-    };
     let height = frame.offsetHeight;
+    let place = window.scrollY / height;
+    const scroll = () => {
+      // When a rotation shortens the page, the browser moves the scroll position before
+      // the new size is measured. That is not a move by the reader.
+      if (frame.offsetHeight === height) {
+        place = window.scrollY / height;
+        current.scroll(place);
+      }
+    };
     const measure = () => {
       if (frame.offsetHeight !== height) {
-        // Rotating a tablet keeps its place in the story.
-        const place = window.scrollY / height;
+        // Rotating the screen keeps its place in the story.
         height = frame.offsetHeight;
         window.scrollTo(0, place * height);
       }
@@ -161,7 +159,8 @@ export function Home(): JSX.Element {
         height,
         full: drawing.offsetHeight,
         top: find("header").offsetHeight,
-        words: [rect(opening)],
+        // Edge to edge, so no dots climb past the name beside a notch.
+        words: [{ ...rect(opening), x: 0, w: frame.offsetWidth }],
         page: rect(find(".slot")),
         shelf: rect(find(".shelf")),
       });
@@ -171,12 +170,19 @@ export function Home(): JSX.Element {
     resized.observe(opening);
     resized.observe(middle);
     window.addEventListener("scroll", scroll, { passive: true });
+    // One finger colors dots until the page is zoomed. Then it moves the view.
+    const viewport = window.visualViewport;
+    const zoom = () => {
+      drawing.style.touchAction = (viewport?.scale ?? 1) > 1.01 ? "auto" : "";
+    };
+    viewport?.addEventListener("resize", zoom);
     void document.fonts.load('700 20px "DM Sans Variable"').then(() => {
       current.refresh();
       measure();
     });
     return () => {
       window.removeEventListener("scroll", scroll);
+      viewport?.removeEventListener("resize", zoom);
       resized.disconnect();
       current.destroy();
     };
@@ -195,10 +201,7 @@ export function Home(): JSX.Element {
     talk = chapter === 1 ? "talk on" : "talk on done";
   }
   return (
-    <div
-      className={`home ${ground}`}
-      style={{ ...TINTS, height: `calc(${LENGTH} * 100svh + 100lvh)` }}
-    >
+    <div className={`home ${ground}`} style={TINTS}>
       <div className="stage">
         <canvas
           ref={canvasRef}

@@ -10,6 +10,7 @@ const sizes = [
   { name: "tablet", width: 834, height: 1112 },
   { name: "tablet landscape", width: 1112, height: 780 },
   { name: "phone", width: 390, height: 664 },
+  { name: "small phone", width: 360, height: 560 },
   { name: "phone landscape", width: 844, height: 390 },
 ];
 async function capture(page: Page, name: string) {
@@ -49,6 +50,17 @@ for (const { name, ...viewport } of sizes) {
     await expect(page.getByText(copy.colored)).toBeInViewport({ ratio: 1 });
     await expect(total(page)).toBeHidden();
     await expect(marker).toBeVisible();
+    // Fingers need 24 pixels from the middle of one marker to the next.
+    const [one, two] = await Promise.all(
+      ["01", "02"].map((n) =>
+        page.getByRole("button", { name: copy.labels.marker(n) }).boundingBox(),
+      ),
+    );
+    expect(
+      Math.hypot((one?.x ?? 0) - (two?.x ?? 0), (one?.y ?? 0) - (two?.y ?? 0)),
+    ).toBeGreaterThanOrEqual(24);
+    const { width: w = 0, height: h = 0 } = (await marker.boundingBox()) ?? {};
+    expect(Math.min(w, h)).toBeGreaterThan(20);
     await marker.click();
 
     await scroll(page, 2.7);
@@ -152,14 +164,74 @@ test("show finished chapters without movement when asked", async ({ page }) => {
     .toBe(true);
 });
 
-test("keep the chapter when a tablet rotates", async ({ page }) => {
-  await page.setViewportSize({ width: 834, height: 1112 });
+const closing = (page: Page) => heading(page, copy.book.title);
+const portrait = { width: 390, height: 664 };
+const landscape = { width: 844, height: 390 };
+for (const { name, from, to, place, words } of [
+  {
+    name: "a tablet on the finished page",
+    from: { width: 834, height: 1112 },
+    to: { width: 1112, height: 834 },
+    place: 2.75,
+    words: total,
+  },
+  {
+    name: "a tablet at the end",
+    from: { width: 834, height: 1112 },
+    to: { width: 1112, height: 834 },
+    place: LENGTH,
+    words: closing,
+  },
+  {
+    name: "a phone at the end",
+    from: portrait,
+    to: landscape,
+    place: LENGTH,
+    words: closing,
+  },
+  {
+    name: "a phone at the end, back upright",
+    from: landscape,
+    to: portrait,
+    place: LENGTH,
+    words: closing,
+  },
+]) {
+  test(`keep the place when rotating ${name}`, async ({ page }) => {
+    await page.setViewportSize(from);
+    await page.goto("/");
+    await scroll(page, place);
+    await expect(words(page)).toBeInViewport({ ratio: 1 });
+    await page.setViewportSize(to);
+    await expect
+      .poll(() => page.evaluate(() => window.scrollY / window.innerHeight))
+      .toBeCloseTo(place, 1);
+    await expect(words(page)).toBeInViewport({ ratio: 1 });
+  });
+}
+
+test("keep the place after a reload", async ({ page }) => {
   await page.goto("/");
   await scroll(page, 2.75);
   await expect(total(page)).toBeInViewport({ ratio: 1 });
-  await page.setViewportSize({ width: 1112, height: 834 });
-  await expect
-    .poll(() => page.evaluate(() => window.scrollY / window.innerHeight))
-    .toBeCloseTo(2.75, 1);
+  await page.reload();
   await expect(total(page)).toBeInViewport({ ratio: 1 });
+});
+
+test("show keyboard focus against every color", async ({ page }) => {
+  await page.goto("/");
+  const link = page
+    .getByRole("banner")
+    .getByRole("link", { name: copy.studio });
+  for (const { place, ring } of [
+    { place: 0, ring: "rgb(7, 31, 46)" },
+    { place: 1.7, ring: "rgb(255, 255, 255)" },
+    { place: LENGTH, ring: "rgb(7, 31, 46)" },
+  ]) {
+    await scroll(page, place);
+    await page.keyboard.press("Tab");
+    await link.focus();
+    await expect(link).toHaveCSS("outline-color", ring);
+    await expect(link).toHaveCSS("outline-style", "solid");
+  }
 });
