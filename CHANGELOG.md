@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.4.0](https://github.com/petzkod5/dotbook/compare/v1.3.0...v1.4.0) (2026-12-24)
+
+
+### Features
+
+* **pages:** cap the markers a page may use ([#33](https://github.com/petzkod5/dotbook/issues/33)) ([55fdab1](https://github.com/petzkod5/dotbook/commit/55fdab1d38205568ab6d4d29554ec256ab91e4d5))
+
 ## [1.3.0](https://github.com/petzkod5/dotbook/compare/v1.2.1...v1.3.0) (2026-12-24)
 
 
