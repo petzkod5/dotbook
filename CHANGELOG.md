@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.3.0](https://github.com/petzkod5/dotbook/compare/v1.2.1...v1.3.0) (2026-12-24)
+
+
+### Features
+
+* **home:** add an interactive home page and move Studio to /studio/ ([#28](https://github.com/petzkod5/dotbook/issues/28)) ([f1d6abb](https://github.com/petzkod5/dotbook/commit/f1d6abb7c7084c7aa4ac018c34d51ad99822668e))
+
 ## [1.2.1](https://github.com/petzkod5/dotbook/compare/v1.2.0...v1.2.1) (2026-12-23)
 
 
