@@ -387,3 +387,22 @@ test("upload a separate cover image, export it and keep it across a project roun
   await button(page, "Print").click();
   await expect(front.locator("option:checked")).toHaveText("Uploaded image");
 });
+
+test("cap a page's markers from the inspector and keep the cap after reload", async ({
+  page,
+}) => {
+  await start(page);
+  const cap = page.getByLabel("Max markers on this page");
+  await expect(cap).toHaveValue("0");
+  const preview = page.waitForResponse(
+    (r) => r.url().includes("/api/preview") && r.ok(),
+  );
+  await cap.fill("3");
+  const data = (await (await preview).json()) as {
+    numbers: (number | null)[];
+  };
+  expect(data.numbers.filter((n) => n !== null)).toHaveLength(3);
+  await expect(page.getByRole("button", { name: "Export PDF" })).toBeEnabled();
+  await page.reload();
+  await expect(page.getByLabel("Max markers on this page")).toHaveValue("3");
+});

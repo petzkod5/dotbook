@@ -276,6 +276,29 @@ export function Inspector({
                   onChange={(legend) => update({ legend })}
                 />
               )}
+              {page && (
+                <label className="stack">
+                  Max markers on this page
+                  <input
+                    type="number"
+                    min={0}
+                    max={MAX_MARKERS}
+                    step={1}
+                    value={page.max_markers ?? 0}
+                    onChange={(e) => {
+                      const v = e.target.valueAsNumber;
+                      if (Number.isInteger(v)) {
+                        update({
+                          max_markers: Math.min(MAX_MARKERS, Math.max(0, v)),
+                        });
+                      }
+                    }}
+                  />
+                  <small>
+                    0 uses the whole palette. White paper does not count.
+                  </small>
+                </label>
+              )}
             </section>
           </>
         ) : tab === "Photo" ? (

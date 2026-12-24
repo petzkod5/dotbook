@@ -37,6 +37,8 @@ export interface Page {
   name: string;
   edit: Edit;
   legend: boolean;
+  /** Most palette markers this page may use, not counting paper. 0 or missing means no limit. */
+  max_markers?: number;
 }
 export interface Print {
   paper: string;
