@@ -82,6 +82,8 @@ header {
   font-weight: 820;
   line-height: 0.92;
   letter-spacing: -0.055em;
+  /* Linux and Windows round letter widths at small sizes, which would show in the swap. */
+  text-rendering: geometricPrecision;
 }
 .part {
   display: inline-block;
