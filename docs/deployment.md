@@ -11,7 +11,7 @@ Run `docker compose up --build -d` in the repository root. Docker builds React i
 | DOTBOOK_BENCH | unset | Enables the synthetic 50-page performance test |
 | DOTBOOK_PROOFS | unset | Existing directory for browser screenshots and optional photo comparisons |
 
-Use `.env.example` as a reference. Compose reads the port from the shell or local `.env`. For native Python, set the environment directly. Check `GET /api/health` for HTTP 200 and a successful database read. Use `docker compose logs studio` for startup problems. Photos and PDFs are never sent to an external conversion service. The browser sends photos to the instance you open, so a remote installation stores them on that host.
+Use `.env.example` as a reference. Compose reads the port from the shell or local `.env`. For native Python, set the environment directly. Check `GET /api/health` for HTTP 200 and a successful database read. Use `docker compose logs studio` for startup problems. Photos and PDFs are never sent to an external conversion service. The browser sends photos to the instance you open. A remote installation processes them in memory on that host and then discards them.
 
 ## Storage and backups
 

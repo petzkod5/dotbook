@@ -1,0 +1,21 @@
+.mark {
+  display: grid;
+  grid-template-columns: repeat(3, 7px);
+  gap: 2.5px;
+  transform: rotate(-9deg);
+}
+.mark i {
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: var(--accent);
+}
+.mark i:nth-child(2),
+.mark i:nth-child(4) {
+  background: #ff9761;
+}
+.mark i:first-child {
+  background: #ffbc79;
+}
+.mark i:last-child {
+  background: #c73623;
+}

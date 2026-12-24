@@ -11,10 +11,17 @@
 !frontend/src/*.ts
 !frontend/src/*.tsx
 !frontend/src/*.css
+!frontend/src/home/
+!frontend/src/home/*.ts
+!frontend/src/home/*.tsx
+!frontend/src/home/*.css
+!frontend/src/home/*.json
 !frontend/package*.json
 !frontend/tsconfig.json
 !frontend/vite.config.ts
 !frontend/index.html
+!frontend/studio/
+!frontend/studio/index.html
 
 !dotbook/fonts/
 !dotbook/fonts/*

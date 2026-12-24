@@ -181,6 +181,13 @@ def test_stateless_roundtrip_and_zero_user_data_on_disk(tmp_path: Path) -> None:
     assert {"decode", "preview", "preflight", "export_interior", "export_covers"} <= set(events)
 
 
+def test_short_studio_address_redirects_without_naming_a_host(tmp_path: Path) -> None:
+    client = TestClient(create_app(tmp_path), follow_redirects=False)
+    response = client.get("/studio")
+    assert response.status_code == 307
+    assert response.headers["location"] == "studio/"
+
+
 def test_cross_site_and_missing_routes_rejected(tmp_path: Path) -> None:
     client = TestClient(create_app(tmp_path))
     assert (

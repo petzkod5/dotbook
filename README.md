@@ -11,7 +11,7 @@ docker compose up --build -d
 docker compose ps
 ```
 
-Open [DotBook Studio](http://127.0.0.1:8000). First launch opens **Wild Escapes**, an editable book of original illustrations. Choose **New book** for a blank project.
+Open the [home page](http://127.0.0.1:8000/) or go straight to [DotBook Studio](http://127.0.0.1:8000/studio/). The first time you open Studio, it loads **Wild Escapes**, an editable book of original illustrations. Choose **New book** for a blank project.
 
 Books and uploaded photos stay in your browser's IndexedDB storage and never persist on the server. The FastAPI backend processes decode, preview, preflight, and PDF export requests in memory and discards uploads immediately. The named `telemetry` volume stores only anonymous event counts in `telemetry.sqlite3` (event name, HTTP status, duration, page count) with no PII, photos, or book content. See [deployment and backups](docs/deployment.md).
 
@@ -58,6 +58,8 @@ npm ci --prefix frontend
 npm run build --prefix frontend
 uv run --locked uvicorn dotbook.api:create_app --factory --host 127.0.0.1 --port 8000
 ```
+
+After changing the bundled examples or the conversion, regenerate the home page art from the examples with `uv run --locked python -m tests.home_pages`.
 
 For hot reload run `npm run dev --prefix frontend` in another terminal. Vite proxies the local API. After the initial install the application needs no Internet connection.
 

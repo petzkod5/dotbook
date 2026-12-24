@@ -177,7 +177,6 @@ export function defaultBook(title = "Untitled book"): Book {
   };
 }
 
-export const number = (i: number): string => String(i + 1).padStart(2, "0");
 /** The label a page prints for a global marker, or null for paper and unused markers. */
 export function cellLabel(
   numbers: (number | null)[],

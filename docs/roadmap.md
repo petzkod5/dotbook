@@ -17,6 +17,8 @@ The [runtime improvements](architecture.md#preview-and-export-performance) cover
 
 The browser upload test covers a mixed batch with a 50.3-megapixel photo, checks the working image dimensions and verifies that a saved project retains the original and reopens.
 
+The home page ships at `/`. The browser test opens Studio from both the header and the page content, checks the story at desktop, tablet and phone sizes, and covers reduced motion.
+
 ### Deferred physical verification · [#1](https://github.com/petzkod5/dotbook/issues/1)
 
 The software and digital proofs are available. The following measurements require a real bound print and real pens. No printer preset has physical approval.

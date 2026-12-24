@@ -11,7 +11,7 @@ from typing import Annotated, Literal, TypedDict, TypeIs, cast, get_args
 from urllib.parse import quote
 
 from fastapi import APIRouter, Depends, FastAPI, File, Form, Request, UploadFile
-from fastapi.responses import JSONResponse, Response
+from fastapi.responses import JSONResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import ValidationError
 
@@ -347,6 +347,11 @@ def export(
     )
 
 
+def studio() -> RedirectResponse:
+    """Stays relative, because behind a proxy the app sees http where the reader uses https."""
+    return RedirectResponse("studio/")
+
+
 def create_app(root: Path | None = None) -> FastAPI:
     app = FastAPI(docs_url=None, redoc_url=None)
     app.state.telemetry = Telemetry(root or Path(os.getenv("DOTBOOK_DATA", "data")))
@@ -354,6 +359,7 @@ def create_app(root: Path | None = None) -> FastAPI:
     app.add_exception_handler(ValueError, invalid)
     app.add_exception_handler(MissingError, missing)
     app.include_router(router)
+    app.add_api_route("/studio", studio, methods=["GET", "HEAD"], include_in_schema=False)
     static = Path(__file__).resolve().parent.parent / "frontend" / "dist"
     if static.is_dir():
         app.mount("/", StaticFiles(directory=static, html=True))
